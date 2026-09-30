@@ -1,0 +1,50 @@
+flowchart TB
+    subgraph UI["UI · Jetpack Compose"]
+        PS["PostScreen<br/>AnnounceList · MessageCard"]
+        APD["AddPostDialog"]
+        PCS["PostCommentScreen<br/>MessageBubble"]
+    end
+
+    subgraph VM["ViewModel · Hilt"]
+        PVM["PostViewModel<br/>StateFlow: announcements, catalogCourses, postState"]
+        PCVM["PostCommentViewModel<br/>StateFlow: comments, commentState"]
+    end
+
+    subgraph REPO["Repository (interfaz)"]
+        PR["PostRepository"]
+        CR["CommentRepository"]
+    end
+
+    subgraph DS["DataSource"]
+        PDS["PostDataSource"]
+        CDS["CommentDataSource"]
+    end
+
+    subgraph BE["Backend Supabase"]
+        F1["service-posts"]
+        F2["service-post-add"]
+        F3["service-comments"]
+        F4["service-comment-add"]
+    end
+
+    BUG["⚠ sendPost() cambia postState<br/>pero nunca vuelve a llamar getPosts()<br/>PostViewModel.kt:73-94"]
+
+    PS -- "collectAsState()" --> PVM
+    APD -- "onClickNewPost()" --> PVM
+    PCS -- "collectAsState()" --> PCVM
+
+    PVM -- "getPosts() / sendPost()" --> PR
+    PCVM -- "getComments() / sendComment()" --> CR
+
+    PR --> PDS
+    CR --> CDS
+
+    PDS --> F1
+    PDS --> F2
+    CDS --> F3
+    CDS --> F4
+
+    PVM -.-> BUG
+
+    classDef bug fill:#fde2e1,stroke:#b42318,color:#7a1f18,stroke-width:1.5px,stroke-dasharray:3 3;
+    class BUG bug

@@ -1,0 +1,32 @@
+sequenceDiagram
+    actor D as Docente
+    participant UI as AddPostDialog / PostScreen
+    participant VM as PostViewModel
+    participant Repo as PostRepository
+    participant DS as PostDataSource
+    participant BE as Supabase (service-post-add)
+
+    D->>UI: Completa curso, título, contenido
+    UI->>VM: sendPost(courseCatalogId, titulo, contenido)
+    VM->>Repo: sendPost(PostRequest)
+    Repo->>DS: callInsertEndpoint(postRequest)
+    DS->>BE: functions.invoke("service-post-add")
+    BE-->>DS: 201 Created (post_id, created_at)
+    DS-->>Repo: SupabaseSimpleResponse
+    Repo-->>VM: Result.success(PostAddResponse)
+    VM->>VM: _postState.value = Saved
+    Note over VM,UI: Nadie observa postState ni recarga la lista tras publicar
+    UI-->>D: Diálogo se cierra (sin feedback de éxito)
+
+    rect rgba(21, 128, 61, 0.08)
+    Note over D,BE: Flujo corregido (propuesto)
+    VM->>VM: _postState.value = Saved
+    VM->>Repo: getPosts()
+    Repo->>DS: callPostsEndpoint()
+    DS->>BE: functions.invoke("service-posts")
+    BE-->>DS: lista actualizada
+    DS-->>Repo: SupabaseListResponse
+    Repo-->>VM: Result.success(posts)
+    VM-->>UI: announcements.value actualizado
+    UI-->>D: Snackbar "Anuncio publicado" + lista con el nuevo post
+    end
