@@ -120,6 +120,8 @@ dependencies {
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
+    // Icono Icons.Default.QrCodeScanner vive en el set "extended", no en material3 base
+    implementation(libs.androidx.material.icons.extended)
 }
 
 configurations.all {
