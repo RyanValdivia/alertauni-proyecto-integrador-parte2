@@ -30,6 +30,8 @@ class CourseViewModel @Inject constructor(
         object Loading : CourseState()
         object Saved : CourseState()
         object UnSaved : CourseState()
+        /** Emitido cuando findCourse no encuentra el código ingresado. */
+        object CourseNotFound : CourseState()
     }
 
     private val _courseState = MutableStateFlow<CourseState>(CourseState.Loading)
@@ -69,18 +71,23 @@ class CourseViewModel @Inject constructor(
 
     fun findCourse(classCode: String) {
         viewModelScope.launch {
+            // Resetear estado previo para que la UI limpie el error al nuevo intento
+            _courseState.value = CourseState.Loading
             studentRepository.findCourse(ClassCodeRequest(classCode = classCode)).onSuccess {
                 Log.d(TAG, "succefull")
                 _studentEnrollment.value = it
             }.onFailure {
                 Log.d(TAG, it.message.toString())
                 _studentEnrollment.value = null
+                // Emitir estado de error visible para la UI
+                _courseState.value = CourseState.CourseNotFound
             }
         }
     }
 
     fun clearEnrollment() {
         _studentEnrollment.value = null
+        _courseState.value = CourseState.Loading
     }
 
     fun courseEnroll(courseCatalogId: String) {
