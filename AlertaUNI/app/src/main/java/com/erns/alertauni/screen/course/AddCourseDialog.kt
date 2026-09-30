@@ -11,24 +11,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +42,7 @@ import com.erns.alertauni.ui.theme.MySurfaceColor
 @Composable
 fun AddCourseDialog(
     studentEnrollment: StudentEnrollment?,
+    courseState: CourseViewModel.CourseState,
     onDismiss: () -> Unit,
     onClickFindCourse: (String) -> Unit,
     onClickCourseEnroll: (String) -> Unit
@@ -52,6 +52,22 @@ fun AddCourseDialog(
             + " " + studentEnrollment.surname) else "Docente"
 
     val inputText = remember { mutableStateOf("") }
+    // Controla la visibilidad del diálogo de escáner QR
+    val showQrScanner = remember { mutableStateOf(false) }
+
+    // true cuando el ViewModel informa que el código no fue encontrado
+    val isError = courseState is CourseViewModel.CourseState.CourseNotFound
+
+    // Si el usuario abre el escáner QR mostramos QrScannerDialog
+    if (showQrScanner.value) {
+        QrScannerDialog(
+            onDismiss = { showQrScanner.value = false },
+            onQrCodeScanned = { scannedCode ->
+                showQrScanner.value = false
+                onClickFindCourse(scannedCode)
+            }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -84,42 +100,58 @@ fun AddCourseDialog(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextField(
+                // ── Campo de búsqueda manual + botón QR ──────────────────────
+                OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     value = inputText.value,
                     onValueChange = { inputText.value = it },
-                    placeholder = { Text("Código ...") },
-                    shape = RoundedCornerShape(8.dp),
+                    placeholder = { Text("Código del curso...") },
                     singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = 0.5f
-                        ),
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,   // Quita la línea al enfocar
-                        unfocusedIndicatorColor = Color.Transparent, // Quita la línea al desenfocar
-                        disabledIndicatorColor = Color.Transparent
-                    ),
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            if (inputText.value.isNotBlank()) {
-                                onClickFindCourse(inputText.value)
-                                inputText.value = ""
-                            }
-                        }) {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = "",
-                                tint = Color.Gray,
-                                modifier = Modifier.rotate(0f)
+                    isError = isError,
+                    // Mensaje de error visible bajo el campo cuando el código no existe
+                    supportingText = {
+                        if (isError) {
+                            Text(
+                                text = "Código no encontrado. Verifica e intenta de nuevo.",
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = 12.sp
                             )
                         }
                     },
-                    textStyle = LocalTextStyle.current.copy(fontSize = 16.sp)
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MyPrimaryColor,
+                        unfocusedBorderColor = MyMutedForegroundColor,
+                        errorBorderColor = MaterialTheme.colorScheme.error
+                    ),
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Botón QR — abre el escáner de cámara
+                            IconButton(onClick = { showQrScanner.value = true }) {
+                                Icon(
+                                    Icons.Default.QrCodeScanner,
+                                    contentDescription = "Escanear QR",
+                                    tint = MyPrimaryColor
+                                )
+                            }
+                            // Botón de búsqueda manual
+                            IconButton(onClick = {
+                                if (inputText.value.isNotBlank()) {
+                                    onClickFindCourse(inputText.value.trim())
+                                    inputText.value = ""
+                                }
+                            }) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = "Buscar curso",
+                                    tint = Color.Gray
+                                )
+                            }
+                        }
+                    }
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
+                // ── Datos del curso encontrado ────────────────────────────────
                 Text(
                     modifier = Modifier.padding(start = 2.dp),
                     text = studentEnrollment?.courseCode ?: "Código",
@@ -155,7 +187,6 @@ fun AddCourseDialog(
                     fontSize = 14.sp,
                     color = MyMutedForegroundColor
                 )
-
             }
         },
         confirmButton = {
