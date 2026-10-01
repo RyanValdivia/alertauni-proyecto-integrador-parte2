@@ -6,7 +6,9 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "notificaciones")
 data class NotificacionEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val cursoId: String,
+    val titulo: String = "",
+    val cursoId: String = "",
     val mensaje: String,
-    val fecha: String
-)
+    val fecha: String,
+    val leida: Boolean = false
+)

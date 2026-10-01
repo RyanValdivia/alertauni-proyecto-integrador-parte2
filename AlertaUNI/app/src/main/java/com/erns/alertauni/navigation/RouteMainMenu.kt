@@ -11,5 +11,5 @@ sealed class RouteMainMenu(val route: String, val label: String, val icon: Image
     object Courses : RouteMainMenu("courses", "Cursos", Icons.Default.AccountBox)
     object StudentContacts : RouteMainMenu("StudentContacts", "Contactos", Icons.Default.Person)
     object TeacherContacts : RouteMainMenu("TeacherContacts", "Contactos", Icons.Default.Person)
-
+    object Notifications : RouteMainMenu("notifications", "Alertas", androidx.compose.material.icons.Icons.Default.Notifications)
 }
