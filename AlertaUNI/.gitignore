@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Caché local del Supabase CLI (login/link) -- no es secreto, pero es por máquina
+supabase/.temp/
