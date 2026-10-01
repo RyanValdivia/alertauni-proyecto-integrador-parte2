@@ -4,6 +4,7 @@ import android.util.Log
 import com.erns.alertauni.common.AppEvent
 import com.erns.alertauni.common.AppEventManager
 import com.erns.alertauni.data.model.BackendException
+import com.erns.alertauni.data.model.FCMTokenMessage
 import com.erns.alertauni.data.model.GoogleAccountRequest
 import com.erns.alertauni.data.model.UserProfile
 import com.erns.alertauni.data.model.UserProfileResponse
@@ -60,5 +61,12 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-
+    override suspend fun updateFcmToken(fcmToken: String): Result<Unit> {
+        return try {
+            authDataSource.callUpdateFcmTokenEndpoint(FCMTokenMessage(fcmToken))
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

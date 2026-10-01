@@ -9,4 +9,5 @@ interface AuthRepository {
     suspend fun signInSupaWithGoogle(googleIdToken: String): Result<UserInfo>
     suspend fun checkProfile(): Result<UserProfile>
     suspend fun updateProfile(googleAccountRequest: GoogleAccountRequest): Result<UserProfileResponse>
+    suspend fun updateFcmToken(fcmToken: String): Result<Unit>
 }

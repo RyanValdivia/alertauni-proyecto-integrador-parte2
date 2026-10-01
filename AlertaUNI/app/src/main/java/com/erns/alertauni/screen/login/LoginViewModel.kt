@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import com.google.firebase.messaging.FirebaseMessaging
 import javax.inject.Inject
 
 @HiltViewModel
@@ -122,6 +124,7 @@ class LoginViewModel @Inject constructor(
 
                         dataStoreHelper.setUserType(profile.user_type)
                         _authState.value = AuthState.Authenticated
+                        updateFCMToken()
 
                     }.onFailure {
                         Log.e(TAG, "Fail check profile: ${it.message}")
@@ -182,13 +185,17 @@ class LoginViewModel @Inject constructor(
     }
 
 
-    private suspend fun updateFCMToken() {
-        withContext(Dispatchers.IO) {
+    /** Registra el token FCM del dispositivo en el backend (perfil del usuario). */
+    private fun updateFCMToken() {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val fcmToken = dataStoreHelper.getFCMToken()
-                val payload = FCMTokenMessage(fcmToken = fcmToken)
+                val fcmToken = FirebaseMessaging.getInstance().token.await()
+                dataStoreHelper.saveFCMToken(fcmToken)
+                authRepository.updateFcmToken(fcmToken)
+                    .onSuccess { Log.d("FCMTokenUpdate", "Token FCM enviado al backend") }
+                    .onFailure { Log.e("FCMTokenUpdate", "No se pudo enviar el token: ${it.message}") }
             } catch (e: Exception) {
-                Log.e("FCMTokenUpdate", "Error updating FCM token: ${e.message}")
+                Log.e("FCMTokenUpdate", "Error obteniendo token FCM: ${e.message}")
             }
         }
     }

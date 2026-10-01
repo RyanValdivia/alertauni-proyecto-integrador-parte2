@@ -15,4 +15,5 @@ object ApiConstants {
     const val FIND_COURSE_CATALOG= "service-find-course-catalog"
     const val COURSE_ENROLL= "service-course-enroll"
     const val COURSE_STUDENT= "service-course-student"
+    const val UPDATE_FCM_TOKEN = "service-update-fcm-token"
 }

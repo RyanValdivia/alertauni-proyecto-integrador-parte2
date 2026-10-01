@@ -2,6 +2,7 @@ package com.erns.alertauni.data.remote
 
 import com.erns.alertauni.common.safeInvoke
 import com.erns.alertauni.data.model.CatalogCourseEntity
+import com.erns.alertauni.data.model.FCMTokenMessage
 import com.erns.alertauni.data.model.GoogleAccountRequest
 import com.erns.alertauni.data.model.SupabaseListResponse
 import com.erns.alertauni.data.model.SupabaseSimpleResponse
@@ -28,6 +29,13 @@ class AuthDataSource @Inject constructor(
             return response.body<SupabaseSimpleResponse<UserProfileResponse>>()
         } else {
             throw Exception("Failed to fetch: ${response.status}")
+        }
+    }
+
+    suspend fun callUpdateFcmTokenEndpoint(payload: FCMTokenMessage) {
+        val response = supabaseClient.functions.safeInvoke(ApiConstants.UPDATE_FCM_TOKEN, payload)
+        if (response.status.value !in 200..299) {
+            throw Exception("Failed to update FCM token: ${response.status}")
         }
     }
 }
