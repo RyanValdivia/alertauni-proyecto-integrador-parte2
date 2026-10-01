@@ -73,4 +73,10 @@ abstract class RepositoryModule {
     abstract fun bindAnnounceRepository(
         announceRepositoryImpl: com.erns.alertauni.data.demo.FakeAnnounceRepository
     ): AnnounceRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationRepository(
+        notificationRepositoryImpl: com.erns.alertauni.data.repository.NotificationRepositoryImpl
+    ): com.erns.alertauni.data.repository.NotificationRepository
 }

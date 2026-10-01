@@ -2,6 +2,8 @@ package com.erns.alertauni.data.di
 
 import android.app.Application
 import android.content.Context
+import com.erns.alertauni.data.local.AppDatabase
+import com.erns.alertauni.data.local.NotificacionDao
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import dagger.Module
 import dagger.Provides
@@ -26,12 +28,15 @@ object AppModule {
         return DataStoreHelper(context.applicationContext as Application)
     }
 
-/*
     @Provides
     @Singleton
-    fun provideOneTapClient(@ApplicationContext context: Context): SignInClient {
-        // Hilt inyecta el Contexto de la Aplicación aquí.
-        return Identity.getSignInClient(context)
+    fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
+        return AppDatabase.getInstance(context)
     }
-*/
+
+    @Provides
+    @Singleton
+    fun provideNotificacionDao(appDatabase: AppDatabase): NotificacionDao {
+        return appDatabase.notificacionDao()
+    }
 }
