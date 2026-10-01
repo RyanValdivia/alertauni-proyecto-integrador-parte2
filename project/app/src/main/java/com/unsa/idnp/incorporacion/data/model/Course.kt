@@ -6,5 +6,7 @@ data class Course(
     val name: String,
     val type: String,
     val group: String,
-    val teacher: String
+    val teacher: String,
+    val semester: String,
+    val room: String
 )

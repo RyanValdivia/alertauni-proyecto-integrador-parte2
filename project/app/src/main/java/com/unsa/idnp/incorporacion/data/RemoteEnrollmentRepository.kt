@@ -5,6 +5,7 @@ import com.unsa.idnp.incorporacion.data.model.Course
 import com.unsa.idnp.incorporacion.data.model.EnrollmentException
 import com.unsa.idnp.incorporacion.data.model.EnrollmentFailure
 import com.unsa.idnp.incorporacion.data.model.EnrollmentSession
+import com.unsa.idnp.incorporacion.data.model.ValidatedCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -91,25 +92,35 @@ class RemoteEnrollmentRepository(private val settings: ServerSettings) : Enrollm
         }
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun redeem(sessionId: String?, code: String): Result<Course> {
+    override suspend fun validate(sessionId: String?, code: String): Result<ValidatedCode> {
         val body = JSONObject().put("studentId", settings.studentId).put("code", code)
         if (sessionId != null) body.put("sessionId", sessionId)
-        return try {
-            val j = JSONObject(request("POST", "/redeem", body))
-            Result.success(parseCourse(j.getJSONObject("course")))
-        } catch (e: HttpError) {
-            Result.failure(EnrollmentException(failureOf(e)))
-        } catch (e: Exception) {
-            Result.failure(EnrollmentException(EnrollmentFailure.Unexpected(e.message.orEmpty())))
+        return enrollmentCall {
+            val j = JSONObject(request("POST", "/validate", body))
+            ValidatedCode(parseCourse(j.getJSONObject("course")), j.getString("ticket"))
         }
+    }
+
+    override suspend fun enroll(ticket: String): Result<Course> {
+        val body = JSONObject().put("studentId", settings.studentId).put("ticket", ticket)
+        return enrollmentCall { parseCourse(JSONObject(request("POST", "/enroll", body)).getJSONObject("course")) }
+    }
+
+    /** Convierte los errores HTTP del servidor en [EnrollmentFailure] tipados. */
+    private suspend fun <T> enrollmentCall(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: HttpError) {
+        Result.failure(EnrollmentException(failureOf(e)))
+    } catch (e: Exception) {
+        Result.failure(EnrollmentException(EnrollmentFailure.Unexpected(e.message.orEmpty())))
     }
 
     private fun failureOf(e: HttpError): EnrollmentFailure = when (e.body.optString("error")) {
         "INVALID_CODE" -> EnrollmentFailure.InvalidCode
-        "CODE_EXPIRED" -> EnrollmentFailure.CodeExpired
+        "CODE_EXPIRED", "TICKET_EXPIRED" -> EnrollmentFailure.CodeExpired
         "SESSION_CLOSED" -> EnrollmentFailure.SessionClosed
         "SESSION_EXPIRED" -> EnrollmentFailure.SessionExpired
-        "ALREADY_ENROLLED" -> EnrollmentFailure.AlreadyEnrolled
+        "ALREADY_ENROLLED" -> EnrollmentFailure.AlreadyEnrolled(e.body.optJSONObject("course")?.let(::parseCourse))
         "TOO_MANY_ATTEMPTS" -> EnrollmentFailure.TooManyAttempts(e.body.optInt("retryAfter", 30))
         else -> EnrollmentFailure.Unexpected("HTTP ${e.status}")
     }
@@ -118,7 +129,8 @@ class RemoteEnrollmentRepository(private val settings: ServerSettings) : Enrollm
 
     private fun parseCourse(o: JSONObject) = Course(
         id = o.getString("id"), code = o.getString("code"), name = o.getString("name"),
-        type = o.getString("type"), group = o.getString("group"), teacher = o.getString("teacher")
+        type = o.getString("type"), group = o.getString("group"), teacher = o.getString("teacher"),
+        semester = o.getString("semester"), room = o.getString("room")
     )
 
     private companion object {

@@ -16,31 +16,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.TimerOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,22 +40,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.unsa.idnp.incorporacion.data.model.Course
-import com.unsa.idnp.incorporacion.domain.EnrollmentCodeGenerator
-import com.unsa.idnp.incorporacion.ui.theme.MyBackgroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MyMutedForegroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MyPrimaryColor
-import com.unsa.idnp.incorporacion.ui.theme.MyPrimaryForegroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MySecondaryColor
-import com.unsa.idnp.incorporacion.ui.theme.MySurfaceColor
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.unsa.idnp.incorporacion.data.model.Course
+import com.unsa.idnp.incorporacion.ui.components.Pill
+import com.unsa.idnp.incorporacion.ui.components.StatusScreen
+import com.unsa.idnp.incorporacion.ui.components.TextLink
+import com.unsa.idnp.incorporacion.ui.components.UniPassScreen
+import com.unsa.idnp.incorporacion.ui.theme.UniPass
+import com.unsa.idnp.incorporacion.ui.theme.UniPassTheme
 
 /**
- * Pantalla completa del docente: QR + código alfanumérico que rotan juntos.
+ * Pantalla completa del docente (pantalla 11 del diseño): QR + código manual que rotan juntos.
  * Solo muestra estado y emite eventos; la rotación vive en [EnrollmentSessionViewModel].
  */
 @Composable
@@ -77,9 +68,7 @@ fun EnrollmentSessionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MyBackgroundColor) {
-            EnrollmentSessionContent(state, onClose, onDismiss)
-        }
+        EnrollmentSessionContent(state, onClose, onDismiss)
     }
 }
 
@@ -89,175 +78,122 @@ fun EnrollmentSessionContent(
     onClose: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    UniPassScreen {
         when (state) {
-            is EnrollmentSessionUiState.Active -> ActiveSession(state, onClose)
-            is EnrollmentSessionUiState.Opening -> Box(
-                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = MyPrimaryColor)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Abriendo inscripción…", color = MyMutedForegroundColor)
-                }
-            }
-
-            is EnrollmentSessionUiState.Ended -> StatusMessage(
-                icon = if (state.expired) Icons.Default.TimerOff else Icons.Default.Groups,
-                title = if (state.expired) "La inscripción expiró" else "Inscripción cerrada",
-                body = "${state.course.code} · ${state.course.name}\n" +
-                    "Se incorporaron ${state.enrolledCount} estudiante(s) en esta ventana.",
-                onAction = onDismiss
+            is EnrollmentSessionUiState.Active -> ActiveSession(state, onClose, onDismiss)
+            is EnrollmentSessionUiState.Opening -> StatusScreen(
+                icon = null, iconTint = UniPass.Primary, circleColor = UniPass.Chip,
+                title = "Abriendo inscripción…", subtitle = "Un momento.",
+                indicator = { CircularProgressIndicator(color = UniPass.Primary, strokeWidth = 4.dp, modifier = Modifier.size(44.dp)) }
             )
 
-            is EnrollmentSessionUiState.Error -> StatusMessage(
-                icon = Icons.Default.ErrorOutline,
-                title = "No se pudo abrir",
-                body = state.message,
-                onAction = onDismiss
+            is EnrollmentSessionUiState.Ended -> StatusScreen(
+                icon = if (state.expired) Icons.Default.TimerOff else Icons.Default.Groups,
+                iconTint = UniPass.Primary, circleColor = UniPass.Chip,
+                title = if (state.expired) "La inscripción expiró" else "Inscripción cerrada",
+                subtitle = "${state.course.name}\nSe incorporaron ${state.enrolledCount} estudiante(s) en esta ventana.",
+                primaryText = "Entendido", onPrimary = onDismiss
+            )
+
+            is EnrollmentSessionUiState.Error -> StatusScreen(
+                icon = Icons.Default.ErrorOutline, iconTint = UniPass.Red, circleColor = UniPass.RedSoft,
+                title = "No se pudo abrir", subtitle = state.message,
+                primaryText = "Entendido", onPrimary = onDismiss
             )
 
             EnrollmentSessionUiState.Hidden -> Unit
-        }
-        if (state !is EnrollmentSessionUiState.Ended && state !is EnrollmentSessionUiState.Error) {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-            ) {
-                Icon(Icons.Default.Close, contentDescription = "Salir", tint = MyMutedForegroundColor)
-            }
         }
     }
 }
 
 @Composable
-private fun ActiveSession(state: EnrollmentSessionUiState.Active, onClose: () -> Unit) {
+private fun ActiveSession(state: EnrollmentSessionUiState.Active, onClose: () -> Unit, onDismiss: () -> Unit) {
     val almostExpired = state.secondsToNextCode <= 5
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 20.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            "Inscripción abierta",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = MyPrimaryColor
-        )
-        Text(
-            "${state.course.code} · ${state.course.name.uppercase()}",
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center,
-            color = MyMutedForegroundColor
-        )
+        Pill("Sesión activa · ${state.course.room}", UniPass.Chip, UniPass.Navy, dot = true)
+        Text("Código de acceso", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = UniPass.Navy)
+        Text(state.course.name, fontSize = 16.sp, color = UniPass.Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
 
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White,
-            shadowElevation = 4.dp
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(UniPass.Surface)
         ) {
-            QrCode(
-                content = state.qrPayload,
-                modifier = Modifier
-                    .padding(16.dp)
-                    .size(240.dp)
-            )
-        }
-
-        Text(
-            "o ingresa este código",
-            fontSize = 14.sp,
-            color = MyMutedForegroundColor
-        )
-        Text(
-            text = EnrollmentCodeGenerator.format(state.code),
-            fontSize = 40.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 4.sp,
-            color = MyPrimaryColor,
-            modifier = Modifier.semantics {
-                contentDescription = "Código ${state.code.toList().joinToString(" ")}"
+            // Barra superior: tiempo que le queda al código vigente.
+            Box(Modifier.fillMaxWidth().height(5.dp).background(UniPass.Chip)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(state.stepFractionLeft.coerceIn(0f, 1f))
+                        .height(5.dp)
+                        .background(if (almostExpired) UniPass.Red else UniPass.Primary)
+                )
             }
-        )
-
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            LinearProgressIndicator(
-                progress = { state.stepFractionLeft },
-                modifier = Modifier
+            Column(
+                Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
-                color = if (almostExpired) MaterialTheme.colorScheme.error else MyPrimaryColor,
-                trackColor = MySecondaryColor
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "El código cambia en ${state.secondsToNextCode} s",
-                fontSize = 13.sp,
-                color = MyMutedForegroundColor
-            )
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(UniPass.Soft)
+                        .padding(16.dp)
+                ) {
+                    QrCode(state.qrPayload, Modifier.size(210.dp))
+                }
+                Text("CÓDIGO MANUAL", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = UniPass.Muted, letterSpacing = 1.sp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(UniPass.Soft)
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        state.code.toList().joinToString(" "),
+                        fontSize = 34.sp, fontWeight = FontWeight.Bold, color = UniPass.Navy, letterSpacing = 3.sp,
+                        modifier = Modifier.semantics { contentDescription = "Código ${state.code.toList().joinToString(" ")}" }
+                    )
+                }
+                Pill(
+                    "Cambia en ${state.secondsToNextCode} s",
+                    if (almostExpired) UniPass.RedSoft else UniPass.Chip,
+                    if (almostExpired) UniPass.Red else UniPass.Primary,
+                    dot = true
+                )
+            }
         }
 
+        Text("El código se actualiza automáticamente.", color = UniPass.Muted, fontSize = 14.sp)
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(MySurfaceColor, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(UniPass.Surface)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Groups, contentDescription = null, tint = MyPrimaryColor)
-                Spacer(Modifier.size(8.dp))
-                Text("${state.enrolledCount} incorporados", fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Default.Groups, null, tint = UniPass.Primary)
+                Text("  ${state.enrolledCount} incorporados", fontWeight = FontWeight.SemiBold, color = UniPass.Navy)
             }
-            Text(
-                "Cierra en ${formatMinSec(state.sessionSecondsLeft)}",
-                fontSize = 13.sp,
-                color = MyMutedForegroundColor
-            )
+            Text("Cierra en ${formatMinSec(state.sessionSecondsLeft)}", fontSize = 13.sp, color = UniPass.Muted)
         }
-
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MyPrimaryColor)
-        ) {
-            Text("Cerrar inscripción", fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun StatusMessage(icon: ImageVector, title: String, body: String, onAction: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = MyPrimaryColor, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MyPrimaryColor)
-        Spacer(Modifier.height(8.dp))
-        Text(body, textAlign = TextAlign.Center, color = MyMutedForegroundColor)
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onAction,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MyPrimaryColor,
-                contentColor = MyPrimaryForegroundColor
-            ),
-            shape = RoundedCornerShape(6.dp)
-        ) { Text("Entendido", fontWeight = FontWeight.SemiBold) }
+        com.unsa.idnp.incorporacion.ui.components.PrimaryButton("Cerrar inscripción", onClose, color = UniPass.PrimaryDark)
+        TextLink("Salir", onDismiss, color = UniPass.Muted)
     }
 }
 
@@ -270,10 +206,11 @@ private fun QrCode(content: String, modifier: Modifier = Modifier) {
         for (y in 0 until matrix.height) {
             for (x in 0 until matrix.width) {
                 if (matrix[x, y]) {
-                    drawRect(
-                        color = Color.Black,
+                    drawRoundRect(
+                        color = UniPass.Navy,
                         topLeft = Offset(x * cell, y * cell),
-                        size = Size(cell + 0.5f, cell + 0.5f)
+                        size = Size(cell + 0.5f, cell + 0.5f),
+                        cornerRadius = CornerRadius(cell * 0.12f)
                     )
                 }
             }
@@ -298,42 +235,43 @@ private fun formatMinSec(totalSeconds: Long): String {
 // ───────────────────────────── Previews ─────────────────────────────
 
 private val previewCourse = Course(
-    id = "c-idnp", code = "1703133",
-    name = "Introducción al desarrollo de nuevas plataformas",
-    type = "Teoría", group = "E", teacher = "Ernesto Suárez"
+    id = "c-idnp", code = "1703133", name = "Introducción al desarrollo de nuevas plataformas",
+    type = "Teoría", group = "E", teacher = "Mg. Ernesto Suárez", semester = "2026-B",
+    room = "Pabellón B • Laboratorio 302"
 )
 
 @Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun ActivePreview() = EnrollmentSessionContent(
-    EnrollmentSessionUiState.Active(
-        previewCourse, "K7M4QX", "unsa-curso://enroll?s=ab12cd34&c=K7M4QX",
-        secondsToNextCode = 18, stepFractionLeft = 0.6f, sessionSecondsLeft = 612, enrolledCount = 7
-    ), {}, {}
-)
+private fun ActivePreview() = UniPassTheme {
+    EnrollmentSessionContent(
+        EnrollmentSessionUiState.Active(
+            previewCourse, "K7M4QX", "unsa-curso://enroll?s=ab12cd34&c=K7M4QX",
+            secondsToNextCode = 18, stepFractionLeft = 0.6f, sessionSecondsLeft = 612, enrolledCount = 7
+        ), {}, {}
+    )
+}
 
 @Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun ActiveAlmostExpiredPreview() = EnrollmentSessionContent(
-    EnrollmentSessionUiState.Active(
-        previewCourse, "R3T9WZ", "unsa-curso://enroll?s=ab12cd34&c=R3T9WZ",
-        secondsToNextCode = 3, stepFractionLeft = 0.1f, sessionSecondsLeft = 45, enrolledCount = 21
-    ), {}, {}
-)
+private fun ActiveAlmostExpiredPreview() = UniPassTheme {
+    EnrollmentSessionContent(
+        EnrollmentSessionUiState.Active(
+            previewCourse, "R3T9WZ", "unsa-curso://enroll?s=ab12cd34&c=R3T9WZ",
+            secondsToNextCode = 3, stepFractionLeft = 0.1f, sessionSecondsLeft = 45, enrolledCount = 21
+        ), {}, {}
+    )
+}
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun EndedPreview() =
+private fun EndedPreview() = UniPassTheme {
     EnrollmentSessionContent(EnrollmentSessionUiState.Ended(previewCourse, 24, expired = false), {}, {})
+}
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun ExpiredPreview() =
-    EnrollmentSessionContent(EnrollmentSessionUiState.Ended(previewCourse, 24, expired = true), {}, {})
-
-@Preview(showBackground = true)
-@Composable
-private fun ErrorPreview() = EnrollmentSessionContent(
-    EnrollmentSessionUiState.Error("No se pudo abrir la inscripción. Verifica tu conexión e intenta de nuevo."),
-    {}, {}
-)
+private fun ErrorPreview() = UniPassTheme {
+    EnrollmentSessionContent(
+        EnrollmentSessionUiState.Error("No se pudo abrir la inscripción. Verifica tu conexión e intenta de nuevo."), {}, {}
+    )
+}

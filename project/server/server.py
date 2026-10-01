@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """
-Servidor del prototipo de incorporación a un curso.
+Servidor del prototipo de incorporación a un curso (UniPass).
 
 Python estándar, sin dependencias ni cuentas: `python server.py [puerto]`.
 Guarda las ventanas de inscripción con su secreto TOTP, valida los códigos
 (QR o tecleados) e inscribe a los estudiantes. Docente y estudiante pueden estar
 en dispositivos distintos mientras alcancen este servidor (misma red).
+
+La inscripción va en dos pasos, como en el diseño (validar -> confirmar curso -> unirse):
+  1. /validate comprueba el código y devuelve el curso + un ticket de vida corta.
+  2. /enroll inscribe con ese ticket, aunque el código ya haya rotado mientras el
+     estudiante revisaba los datos del curso.
 
 API (JSON):
   GET  /health
@@ -14,14 +19,19 @@ API (JSON):
   POST /sessions                {courseId}                       -> sesión + secreto
   POST /sessions/{id}/close
   GET  /sessions/{id}/count                                      -> {count}
-  POST /redeem                  {studentId, sessionId?, code}    -> {course}
-Errores: {"error": "<CODIGO>"} con INVALID_CODE, CODE_EXPIRED (400),
-SESSION_CLOSED, SESSION_EXPIRED (410), ALREADY_ENROLLED (409), TOO_MANY_ATTEMPTS (429).
+  POST /validate                {studentId, sessionId?, code}    -> {ticket, course}
+  POST /enroll                  {studentId, ticket}              -> {course}
+Errores: {"error": "<CODIGO>"} con INVALID_CODE, CODE_EXPIRED, TICKET_EXPIRED (400),
+SESSION_CLOSED, SESSION_EXPIRED (410), ALREADY_ENROLLED (409, incluye "course"),
+TOO_MANY_ATTEMPTS (429, incluye "retryAfter").
+
+Variable de entorno LATENCY_MS: retardo artificial en /validate y /enroll (para capturas).
 """
 import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import socket
 import struct
@@ -38,6 +48,7 @@ CODE_LENGTH = 6
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sin 0/1/I/O
 SKEW_STEPS = 1
 SESSION_MILLIS = 15 * 60 * 1000
+TICKET_MILLIS = 2 * 60 * 1000
 MAX_BAD_ATTEMPTS = 5
 LOCKOUT_SECONDS = 30
 
@@ -65,11 +76,14 @@ class ApiError(Exception):
 
 COURSES = [
     {"id": "c-idnp", "code": "1703133", "name": "Introducción al desarrollo de nuevas plataformas",
-     "type": "Teoría", "group": "E", "teacher": "Ernesto Suárez"},
+     "type": "Teoría", "group": "E", "teacher": "Mg. Ernesto Suárez",
+     "semester": "2026-B", "room": "Pabellón B • Laboratorio 302"},
     {"id": "c-bd", "code": "1702121", "name": "Base de datos",
-     "type": "Teoría", "group": "A", "teacher": "Ernesto Suárez"},
+     "type": "Teoría", "group": "A", "teacher": "Ing. Roberto Ortiz",
+     "semester": "2026-B", "room": "Pabellón A • Aula 204"},
     {"id": "c-so", "code": "1703105", "name": "Sistemas operativos",
-     "type": "Laboratorio", "group": "B", "teacher": "Ernesto Suárez"},
+     "type": "Laboratorio", "group": "B", "teacher": "Dra. Valery Gómez",
+     "semester": "2026-B", "room": "Aula Magna B-12"},
 ]
 
 
@@ -82,6 +96,7 @@ class EnrollmentService:
         self.sessions = {}      # id -> dict
         self.enrollments = {}   # studentId -> [courseId]
         self.bad = {}           # studentId -> {"count": n, "until": ms}
+        self.tickets = {}       # ticket -> {"studentId", "sessionId", "expiresAt"}
 
     def course(self, course_id):
         for c in COURSES:
@@ -121,7 +136,7 @@ class EnrollmentService:
                 raise ApiError(404, "SESSION_NOT_FOUND")
             return s["enrolled"]
 
-    def _validate(self, session_id, code):
+    def _match_session(self, session_id, code):
         if len(code) != CODE_LENGTH:
             raise ApiError(400, "INVALID_CODE")
         t = self.now_ms()
@@ -145,7 +160,8 @@ class EnrollmentService:
             raise ApiError(410, "SESSION_EXPIRED")
         return match
 
-    def redeem(self, student_id, session_id, raw_code):
+    def validate(self, student_id, session_id, raw_code):
+        """Paso 1: comprueba el código sin inscribir. Devuelve {ticket, course}."""
         if not student_id:
             raise ApiError(400, "INVALID_REQUEST")
         code = normalize(raw_code)
@@ -155,7 +171,7 @@ class EnrollmentService:
             if t < rec["until"]:
                 raise ApiError(429, "TOO_MANY_ATTEMPTS", retryAfter=(rec["until"] - t + 999) // 1000)
             try:
-                s = self._validate(session_id, code)
+                s = self._match_session(session_id, code)
             except ApiError as e:
                 if e.code in ("INVALID_CODE", "CODE_EXPIRED"):
                     rec["count"] += 1
@@ -163,9 +179,31 @@ class EnrollmentService:
                         rec.update(count=0, until=t + LOCKOUT_SECONDS * 1000)
                 raise
             rec["count"] = 0
+            if s["course"]["id"] in self.enrollments.get(student_id, []):
+                raise ApiError(409, "ALREADY_ENROLLED", course=s["course"])
+            ticket = secrets.token_urlsafe(12)
+            self.tickets[ticket] = {"studentId": student_id, "sessionId": s["id"], "expiresAt": t + TICKET_MILLIS}
+            return {"ticket": ticket, "course": s["course"]}
+
+    def enroll(self, student_id, ticket):
+        """Paso 2: inscribe con el ticket del paso 1."""
+        with self.lock:
+            t = self.now_ms()
+            tk = self.tickets.get(ticket)
+            if tk is None or tk["studentId"] != student_id:
+                raise ApiError(400, "INVALID_CODE")
+            if t >= tk["expiresAt"]:
+                del self.tickets[ticket]
+                raise ApiError(400, "TICKET_EXPIRED")
+            s = self.sessions[tk["sessionId"]]
+            if s["closed"]:
+                raise ApiError(410, "SESSION_CLOSED")
+            if t >= s["expiresAt"]:
+                raise ApiError(410, "SESSION_EXPIRED")
             mine = self.enrollments.setdefault(student_id, [])
+            del self.tickets[ticket]
             if s["course"]["id"] in mine:
-                raise ApiError(409, "ALREADY_ENROLLED")
+                raise ApiError(409, "ALREADY_ENROLLED", course=s["course"])
             mine.append(s["course"]["id"])
             s["enrolled"] += 1
             return s["course"]
@@ -173,6 +211,7 @@ class EnrollmentService:
 
 # ── HTTP ────────────────────────────────────────────────────────────────────
 service = EnrollmentService()
+LATENCY_MS = int(os.environ.get("LATENCY_MS", "0"))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -205,9 +244,14 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True}
         if method == "GET" and len(parts) == 3 and parts[0] == "sessions" and parts[2] == "count":
             return {"count": service.count(parts[1])}
-        if method == "POST" and parts == ["redeem"]:
+        if method == "POST" and parts == ["validate"]:
+            time.sleep(LATENCY_MS / 1000)
             b = self._body()
-            return {"course": service.redeem(b.get("studentId"), b.get("sessionId"), b.get("code"))}
+            return service.validate(b.get("studentId"), b.get("sessionId"), b.get("code"))
+        if method == "POST" and parts == ["enroll"]:
+            time.sleep(LATENCY_MS / 1000)
+            b = self._body()
+            return {"course": service.enroll(b.get("studentId"), b.get("ticket"))}
         raise ApiError(404, "NOT_FOUND")
 
     def _handle(self, method):

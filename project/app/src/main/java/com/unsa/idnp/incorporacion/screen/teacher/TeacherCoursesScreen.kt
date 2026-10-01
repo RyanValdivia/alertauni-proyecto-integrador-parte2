@@ -1,36 +1,28 @@
 package com.unsa.idnp.incorporacion.screen.teacher
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,10 +35,12 @@ import com.unsa.idnp.incorporacion.data.model.Course
 import com.unsa.idnp.incorporacion.screen.CoursesStatus
 import com.unsa.idnp.incorporacion.screen.CoursesUiState
 import com.unsa.idnp.incorporacion.screen.SERVER_ERROR_MESSAGE
-import com.unsa.idnp.incorporacion.ui.theme.MyMutedForegroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MyPrimaryColor
-import com.unsa.idnp.incorporacion.ui.theme.MyPrimaryForegroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MySurfaceColor
+import com.unsa.idnp.incorporacion.ui.components.LogoMark
+import com.unsa.idnp.incorporacion.ui.components.PrimaryButton
+import com.unsa.idnp.incorporacion.ui.components.TextLink
+import com.unsa.idnp.incorporacion.ui.components.UniPassScreen
+import com.unsa.idnp.incorporacion.ui.theme.UniPass
+import com.unsa.idnp.incorporacion.ui.theme.UniPassTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,7 +82,6 @@ fun TeacherCoursesScreen(
     TeacherCoursesContent(state, onBack, onRetry = viewModel::refresh, onOpenEnrollment = sessionViewModel::open)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TeacherCoursesContent(
     state: CoursesUiState,
@@ -96,27 +89,29 @@ private fun TeacherCoursesContent(
     onRetry: () -> Unit,
     onOpenEnrollment: (Course) -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Mis cursos (docente)", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cambiar rol")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MyPrimaryColor,
-                    titleContentColor = MyPrimaryForegroundColor,
-                    navigationIconContentColor = MyPrimaryForegroundColor
-                )
-            )
-        }
-    ) { padding ->
-        if (CoursesStatus(state, onRetry, Modifier.padding(padding))) return@Scaffold
-        LazyColumn(Modifier.padding(padding).fillMaxSize()) {
-            items(state.courses) { course ->
-                TeacherCourseCard(course, onOpenEnrollment = { onOpenEnrollment(course) })
+    UniPassScreen {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LogoMark(36.dp)
+                Text("  UniPass", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = UniPass.Navy, modifier = Modifier.weight(1f))
+                TextLink("Inicio", onBack, color = UniPass.Muted)
+            }
+            if (CoursesStatus(state, onRetry, Modifier.weight(1f))) return@Column
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text("Mis cursos (docente)", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = UniPass.Navy)
+                Text("Abre la inscripción para que tus estudiantes se unan.", color = UniPass.Muted, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(state.courses) { course -> TeacherCourseCard(course) { onOpenEnrollment(course) } }
             }
         }
     }
@@ -124,56 +119,37 @@ private fun TeacherCoursesContent(
 
 @Composable
 private fun TeacherCourseCard(course: Course, onOpenEnrollment: () -> Unit) {
-    Card(
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
-            .padding(8.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MySurfaceColor)
+            .clip(RoundedCornerShape(20.dp))
+            .background(UniPass.Surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(course.code, fontSize = 18.sp, maxLines = 1, modifier = Modifier.weight(0.35f))
-                Text(
-                    course.name.uppercase(), fontSize = 18.sp, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.65f)
-                )
-            }
-            Text(
-                "Tipo ${course.type} · Grupo ${course.group}",
-                color = MyMutedForegroundColor, fontSize = 16.sp
-            )
-            Button(
-                onClick = onOpenEnrollment,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor),
-                shape = RoundedCornerShape(6.dp)
-            ) {
-                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text("  Abrir inscripción", fontWeight = FontWeight.SemiBold, color = MyPrimaryForegroundColor)
-            }
-        }
+        Text(course.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = UniPass.Navy)
+        Text("${course.code} • ${course.type} • Sec. ${course.group}", fontSize = 14.sp, color = UniPass.Muted)
+        Text(course.room, fontSize = 13.sp, color = UniPass.Muted)
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton("Abrir inscripción", onOpenEnrollment, icon = Icons.Default.QrCode2)
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun TeacherCoursesPreview() = TeacherCoursesContent(
-    CoursesUiState(loading = false, courses = listOf(
-        Course("c-idnp", "1703133", "Introducción al desarrollo de nuevas plataformas", "Teoría", "E", "Ernesto Suárez"),
-        Course("c-bd", "1702121", "Base de datos", "Teoría", "A", "Ernesto Suárez")
-    )), {}, {}, {}
-)
+private fun TeacherCoursesPreview() = UniPassTheme {
+    TeacherCoursesContent(
+        CoursesUiState(
+            loading = false, courses = listOf(
+                Course("c-idnp", "1703133", "Introducción al desarrollo de nuevas plataformas", "Teoría", "E", "Mg. Ernesto Suárez", "2026-B", "Pabellón B • Laboratorio 302"),
+                Course("c-bd", "1702121", "Base de datos", "Teoría", "A", "Ing. Roberto Ortiz", "2026-B", "Pabellón A • Aula 204")
+            )
+        ), {}, {}, {}
+    )
+}
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, heightDp = 800)
 @Composable
-private fun TeacherCoursesErrorPreview() = TeacherCoursesContent(
-    CoursesUiState(loading = false, error = SERVER_ERROR_MESSAGE), {}, {}, {}
-)
+private fun TeacherCoursesErrorPreview() = UniPassTheme {
+    TeacherCoursesContent(CoursesUiState(loading = false, error = SERVER_ERROR_MESSAGE), {}, {}, {})
+}

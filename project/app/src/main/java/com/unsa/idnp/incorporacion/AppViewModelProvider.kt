@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.unsa.idnp.incorporacion.screen.role.ConnectionViewModel
 import com.unsa.idnp.incorporacion.screen.student.JoinCourseViewModel
 import com.unsa.idnp.incorporacion.screen.student.StudentCoursesViewModel
 import com.unsa.idnp.incorporacion.screen.teacher.EnrollmentSessionViewModel
 import com.unsa.idnp.incorporacion.screen.teacher.TeacherCoursesViewModel
+import com.unsa.idnp.incorporacion.screen.welcome.ConnectionViewModel
 
 /** Fábrica única de ViewModels: les entrega el repositorio compartido de [IncorporacionApp]. */
 object AppViewModelProvider {

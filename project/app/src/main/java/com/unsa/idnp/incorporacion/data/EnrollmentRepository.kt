@@ -2,6 +2,7 @@ package com.unsa.idnp.incorporacion.data
 
 import com.unsa.idnp.incorporacion.data.model.Course
 import com.unsa.idnp.incorporacion.data.model.EnrollmentSession
+import com.unsa.idnp.incorporacion.data.model.ValidatedCode
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -29,8 +30,11 @@ interface EnrollmentRepository {
     fun observeEnrolledCount(sessionId: String): Flow<Int>
 
     /**
-     * Estudiante: valida el código (de QR o tecleado) y lo incorpora al curso.
-     * [sessionId] viene del QR; es null cuando se tecleó solo el código.
+     * Estudiante, paso 1: comprueba el código (de QR o tecleado) sin inscribir y devuelve el
+     * curso para que lo confirme. [sessionId] viene del QR; es null si se tecleó solo el código.
      */
-    suspend fun redeem(sessionId: String?, code: String): Result<Course>
+    suspend fun validate(sessionId: String?, code: String): Result<ValidatedCode>
+
+    /** Estudiante, paso 2: se inscribe con el ticket recibido en [validate]. */
+    suspend fun enroll(ticket: String): Result<Course>
 }

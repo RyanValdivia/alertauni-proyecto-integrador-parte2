@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.unsa.idnp.incorporacion.data.model.Course
-import com.unsa.idnp.incorporacion.ui.theme.MyMutedForegroundColor
-import com.unsa.idnp.incorporacion.ui.theme.MyPrimaryColor
+import com.unsa.idnp.incorporacion.ui.components.PrimaryButton
+import com.unsa.idnp.incorporacion.ui.theme.UniPass
 
 /** Estado de una lista de cursos cargada desde el servidor. */
 data class CoursesUiState(
@@ -38,10 +37,10 @@ fun CoursesStatus(state: CoursesUiState, onRetry: () -> Unit, modifier: Modifier
         verticalArrangement = Arrangement.Center
     ) {
         if (state.loading) {
-            CircularProgressIndicator(color = MyPrimaryColor)
+            CircularProgressIndicator(color = UniPass.Primary)
         } else {
-            Text(state.error.orEmpty(), textAlign = TextAlign.Center, color = MyMutedForegroundColor)
-            Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) { Text("Reintentar") }
+            Text(state.error.orEmpty(), textAlign = TextAlign.Center, color = UniPass.Muted)
+            PrimaryButton("Reintentar", onRetry, modifier = Modifier.padding(top = 16.dp))
         }
     }
     return true

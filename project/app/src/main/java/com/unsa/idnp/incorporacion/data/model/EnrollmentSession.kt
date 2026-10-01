@@ -14,15 +14,21 @@ class EnrollmentSession(
     val serverTimeMillis: Long
 )
 
-/** Motivos tipados por los que una inscripción no se completa (alimentan los estados de la UI). */
+/** Resultado del paso 1: el código es válido; [ticket] permite inscribirse en el paso 2. */
+class ValidatedCode(val course: Course, val ticket: String)
+
+/** Motivos tipados por los que una inscripción no se completa (alimentan las pantallas de error). */
 sealed interface EnrollmentFailure {
     data object InvalidCode : EnrollmentFailure
+
     /** El QR escaneado no es de inscripción (nunca llega al servidor). */
     data object InvalidQr : EnrollmentFailure
     data object CodeExpired : EnrollmentFailure
     data object SessionClosed : EnrollmentFailure
     data object SessionExpired : EnrollmentFailure
-    data object AlreadyEnrolled : EnrollmentFailure
+
+    /** El estudiante ya está en el curso; [course] permite mostrarlo. */
+    data class AlreadyEnrolled(val course: Course?) : EnrollmentFailure
     data class TooManyAttempts(val retryAfterSeconds: Int) : EnrollmentFailure
     data class Unexpected(val message: String) : EnrollmentFailure
 }

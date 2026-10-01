@@ -4,11 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.unsa.idnp.incorporacion.navigation.AppNavigation
-import com.unsa.idnp.incorporacion.ui.theme.IncorporacionTheme
+import com.unsa.idnp.incorporacion.ui.theme.UniPassTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { IncorporacionTheme { AppNavigation() } }
+        setContent { UniPassTheme { AppNavigation() } }
     }
 }
