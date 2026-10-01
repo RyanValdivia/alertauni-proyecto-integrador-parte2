@@ -13,10 +13,10 @@ interface NotificacionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertar(notificacionEntity: NotificacionEntity)
 
-    @Query("SELECT * FROM notificaciones ORDER BY id DESC")
+    @Query("SELECT * FROM notificaciones ORDER BY fecha DESC, id DESC")
     fun getNotifications(): LiveData<List<NotificacionEntity>>
 
-    @Query("SELECT * FROM notificaciones ORDER BY id DESC")
+    @Query("SELECT * FROM notificaciones ORDER BY fecha DESC, id DESC")
     fun getAllNotificationsFlow(): Flow<List<NotificacionEntity>>
 
     @Query("UPDATE notificaciones SET leida = :leida WHERE id = :id")
@@ -30,5 +30,16 @@ interface NotificacionDao {
 
     @Query("DELETE FROM notificaciones")
     suspend fun eliminarTodas()
-}
 
+    @Query("SELECT remoteId FROM notificaciones WHERE id = :id")
+    suspend fun getRemoteId(id: Int): Long?
+
+    @Query("DELETE FROM notificaciones WHERE remoteId IS NOT NULL AND remoteId NOT IN (:keep)")
+    suspend fun eliminarRemotasFueraDe(keep: List<Long>)
+
+    @Query("DELETE FROM notificaciones WHERE remoteId IS NOT NULL")
+    suspend fun eliminarRemotas()
+
+    @Query("UPDATE notificaciones SET leida = :leida, titulo = :titulo, mensaje = :mensaje, cursoId = :cursoId, fecha = :fecha WHERE remoteId = :remoteId")
+    suspend fun actualizarRemota(remoteId: Long, titulo: String, mensaje: String, cursoId: String, fecha: String, leida: Boolean): Int
+}

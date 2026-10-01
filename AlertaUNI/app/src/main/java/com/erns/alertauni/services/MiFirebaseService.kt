@@ -72,7 +72,7 @@ class MiFirebaseService : FirebaseMessagingService() {
         }
 
         mostrarNotificacion(titulo, mensaje)
-        saveNotificationToDatabase(titulo, cursoId, mensaje, fechahora)
+        saveNotificationToDatabase(titulo, cursoId, mensaje, fechahora, remoteMessageId = remoteMessage.data["notificationId"]?.toLongOrNull())
     }
 
     private fun mostrarNotificacion(titulo: String, mensaje: String) {
@@ -96,14 +96,15 @@ class MiFirebaseService : FirebaseMessagingService() {
         manager.notify(System.currentTimeMillis().toInt(), notificacion)
     }
 
-    private fun saveNotificationToDatabase(titulo: String, cursoId: String, mensaje: String, fechaHora: String) {
+    private fun saveNotificationToDatabase(titulo: String, cursoId: String, mensaje: String, fechaHora: String, remoteMessageId: Long? = null) {
         val dao = AppDatabase.getInstance(applicationContext).notificacionDao()
         val notificacionEntity = NotificacionEntity(
             titulo = titulo,
             cursoId = cursoId,
             mensaje = mensaje,
             fecha = fechaHora,
-            leida = false
+            leida = false,
+            remoteId = remoteMessageId
         )
 
         CoroutineScope(Dispatchers.IO).launch {

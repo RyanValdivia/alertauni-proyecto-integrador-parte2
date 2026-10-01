@@ -64,6 +64,11 @@ class NotificationCenterViewModel @Inject constructor(
 
     init {
         loadUserName()
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch { notificationRepository.refresh() }
     }
 
     private fun loadUserName() {

@@ -10,4 +10,7 @@ interface NotificationRepository {
     suspend fun markAllAsRead()
     suspend fun deleteNotification(id: Int)
     suspend fun clearAll()
+
+    /** Sincroniza con Supabase (service-notifications). Falla en silencio si no hay sesion/red. */
+    suspend fun refresh(): Result<Unit>
 }
