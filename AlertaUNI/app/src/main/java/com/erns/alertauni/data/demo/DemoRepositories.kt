@@ -135,6 +135,31 @@ class DemoStore @Inject constructor() {
     var nextPostId = 1000
     var nextCommentId = 4
 
+    // Datos de prueba: cada anuncio con contador de comentarios tiene comentarios reales,
+    // asi la pantalla de Comentarios coincide con el numero de la tarjeta.
+    init {
+        val authors = listOf("Ana Torres" to "ana@unsa.edu.pe", "Carlos Ríos" to "carlos@unsa.edu.pe", "Lucía Flores" to "lucia@unsa.edu.pe")
+        val texts = listOf(
+            "¿Hasta qué hora se puede entregar?", "Gracias por el aviso, profesor.",
+            "¿El material estará en el aula virtual?", "Entendido, lo reviso hoy.",
+            "¿Se puede consultar en el horario de atención?", "Gracias, quedó claro."
+        )
+        posts.forEachIndexed { idx, p ->
+            val existing = comments[p.id]
+            if (existing == null && p.countComments > 0) {
+                comments[p.id] = MutableList(p.countComments) { k ->
+                    val a = authors[(p.id + k) % authors.size]
+                    CommentEntity(
+                        nextCommentId++, p.id, a.first, texts[(p.id + k) % texts.size], a.second, false,
+                        p.date + " %02d:%02d".format(9 + k, (p.id * 7 + k * 13) % 60)
+                    )
+                }
+            } else if (existing != null && existing.size != p.countComments) {
+                posts[idx] = p.copy(countComments = existing.size)
+            }
+        }
+    }
+
     fun enrollment(catalogId: String, code: String, name: String, group: String) = StudentEnrollment(
         course_catalog_id = catalogId, courseId = "c-$catalogId", courseCode = code, courseName = name,
         semester = "2026-B", courseType = "Teoría", groupType = group,
