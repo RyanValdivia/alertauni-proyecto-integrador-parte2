@@ -173,7 +173,7 @@ class FakePostRepository @Inject constructor(
                 authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
                 title = postRequest.title, content = postRequest.content,
                 allowComments = postRequest.allow_comments, countComments = 0,
-                isPrivate = postRequest.is_private, date = "28/09/2026", receiverPrivate = "", priority = postRequest.priority
+                isPrivate = postRequest.is_private, date = todayDate(), receiverPrivate = "", priority = postRequest.priority
             )
         )
         return Result.success(PostAddResponse(id, "2026-09-28"))
@@ -262,7 +262,7 @@ class FakeAnnounceRepository @Inject constructor(
                 authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
                 title = postPrivateRequest.title, content = postPrivateRequest.content,
                 allowComments = postPrivateRequest.allowComments, countComments = 0,
-                isPrivate = true, date = "28/09/2026", receiverPrivate = store.students.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }?.let { "${it.firstname} ${it.surname}" } ?: postPrivateRequest.receiverPrivate, priority = postPrivateRequest.priority
+                isPrivate = true, date = todayDate(), receiverPrivate = store.students.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }?.let { "${it.firstname} ${it.surname}" } ?: postPrivateRequest.receiverPrivate, priority = postPrivateRequest.priority
             )
         )
         return Result.success(PostPrivateResponse("2026-09-28"))
@@ -318,3 +318,8 @@ private fun generatedPosts(): List<PostEntity> {
         )
     }
 }
+
+
+/** Fecha actual (dd/MM/yyyy) para los anuncios creados en modo demo. */
+private fun todayDate(): String =
+    java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date())

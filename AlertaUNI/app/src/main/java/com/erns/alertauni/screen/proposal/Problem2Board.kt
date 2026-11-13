@@ -330,7 +330,10 @@ private fun AltB(
                 Button(onClick = onClear) { Text("Limpiar filtros") }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
+            // Al cambiar el primer anuncio (publicar uno nuevo o cambiar filtros) la lista vuelve al inicio
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            androidx.compose.runtime.LaunchedEffect(list.firstOrNull()?.id) { listState.scrollToItem(0) }
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 items(list, key = { it.id }) { CompactCard(it, onDetail, onComments) }
             }
         }
