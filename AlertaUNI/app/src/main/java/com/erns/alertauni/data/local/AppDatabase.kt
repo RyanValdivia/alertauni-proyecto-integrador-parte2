@@ -23,7 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "notificaciones-db"
-@Database(entities = [NotificacionEntity::class, DraftEntity::class], version = 5, exportSchema = false)
+                ).fallbackToDestructiveMigration().build()
                 INSTANCE = instance
                 instance
             }

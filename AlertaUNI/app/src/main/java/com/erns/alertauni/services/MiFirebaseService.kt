@@ -10,6 +10,7 @@ import com.erns.alertauni.R
 import com.erns.alertauni.data.local.AppDatabase
 import com.erns.alertauni.data.model.NotificacionEntity
 import com.erns.alertauni.domain.manager.DataStoreHelper
+import com.erns.alertauni.work.BackgroundWork
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -31,6 +32,8 @@ class MiFirebaseService : FirebaseMessagingService() {
         CoroutineScope(Dispatchers.IO).launch {
             dataStoreHelper.saveFCMToken(token)
         }
+        // Token renovado (puede pasar con la app cerrada): registro garantizado con WorkManager.
+        BackgroundWork.registerFcmToken(applicationContext, token)
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {

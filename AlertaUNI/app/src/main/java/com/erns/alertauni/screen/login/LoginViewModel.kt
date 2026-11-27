@@ -14,6 +14,7 @@ import com.erns.alertauni.data.model.FCMTokenMessage
 import com.erns.alertauni.data.model.GoogleAccountRequest
 import com.erns.alertauni.data.repository.AuthRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
+import com.erns.alertauni.work.BackgroundWork
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -73,6 +74,7 @@ class LoginViewModel @Inject constructor(
                 dataStoreHelper.setSurname("Torres")
             }
             dataStoreHelper.setUserType(userType)
+            updateFCMToken()
             _authState.value = AuthState.Authenticated
         }
     }
@@ -191,11 +193,12 @@ class LoginViewModel @Inject constructor(
             try {
                 val fcmToken = FirebaseMessaging.getInstance().token.await()
                 dataStoreHelper.saveFCMToken(fcmToken)
-                authRepository.updateFcmToken(fcmToken)
-                    .onSuccess { Log.d("FCMTokenUpdate", "Token FCM enviado al backend") }
-                    .onFailure { Log.e("FCMTokenUpdate", "No se pudo enviar el token: ${it.message}") }
+                // El registro en el backend lo hace WorkManager (reintento garantizado).
+                BackgroundWork.registerFcmToken(application, fcmToken)
             } catch (e: Exception) {
                 Log.e("FCMTokenUpdate", "Error obteniendo token FCM: ${e.message}")
+                // Sin token aun: el Worker lo leera de DataStore cuando exista.
+                BackgroundWork.registerFcmToken(application)
             }
         }
     }
