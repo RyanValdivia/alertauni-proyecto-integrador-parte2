@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Punto unico para programar el trabajo en segundo plano de AlertaUNI. */
@@ -40,6 +41,23 @@ object BackgroundWork {
             .build()
         WorkManager.getInstance(context)
             .enqueueUniqueWork(UNIQUE_SYNC_NOW, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    /** Op. 3: publicacion garantizada de un anuncio (cola persistente, con red, backoff). Devuelve el id del trabajo. */
+    fun publishPost(
+        context: Context,
+        courseCatalogId: String,
+        title: String,
+        content: String,
+        priority: String
+    ): UUID {
+        val request = OneTimeWorkRequestBuilder<PublishPostWorker>()
+            .setConstraints(needsNetwork)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            .setInputData(PublishPostWorker.inputFor(courseCatalogId, title, content, priority))
+            .build()
+        WorkManager.getInstance(context).enqueue(request)
+        return request.id
     }
 
     /** Op. 4: registro garantizado del token (con reintento y backoff exponencial). */

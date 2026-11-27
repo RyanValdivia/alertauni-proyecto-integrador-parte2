@@ -13,10 +13,14 @@ import com.erns.alertauni.data.repository.StudentRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.erns.alertauni.screen.post.PostViewModel.PostState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -25,6 +29,7 @@ class CourseViewModel @Inject constructor(
     private val dataStoreHelper: DataStoreHelper
 ) : ViewModel() {
     private val TAG = "CourseViewModel"
+    private val CO_TAG = "BG-Coroutines"
 
     sealed class CourseState {
         object Loading : CourseState()
@@ -69,12 +74,23 @@ class CourseViewModel @Inject constructor(
 
     }
 
+    // Op. 5: corrutinas ligadas al ViewModel. Un nuevo codigo (p. ej. otro QR escaneado)
+    // cancela la busqueda anterior en vez de dejar varias consultas en paralelo.
+    private var findJob: Job? = null
+
     fun findCourse(classCode: String) {
-        viewModelScope.launch {
+        findJob?.cancel()
+        findJob = viewModelScope.launch {
+            Log.d(CO_TAG, "findCourse($classCode) iniciado en ${Thread.currentThread().name}")
             // Resetear estado previo para que la UI limpie el error al nuevo intento
             _courseState.value = CourseState.Loading
-            studentRepository.findCourse(ClassCodeRequest(classCode = classCode)).onSuccess {
-                Log.d(TAG, "succefull")
+            // La llamada de red va en IO; el resultado se publica en el StateFlow.
+            val result = withContext(Dispatchers.IO) {
+                Log.d(CO_TAG, "  consulta de red en ${Thread.currentThread().name}")
+                studentRepository.findCourse(ClassCodeRequest(classCode = classCode))
+            }
+            result.onSuccess {
+                Log.d(CO_TAG, "findCourse($classCode) OK -> ${it.courseName}")
                 _studentEnrollment.value = it
             }.onFailure {
                 Log.d(TAG, it.message.toString())
@@ -82,7 +98,16 @@ class CourseViewModel @Inject constructor(
                 // Emitir estado de error visible para la UI
                 _courseState.value = CourseState.CourseNotFound
             }
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                if (cause is CancellationException) Log.d(CO_TAG, "findCourse($classCode) CANCELADO")
+            }
         }
+    }
+
+    override fun onCleared() {
+        Log.d(CO_TAG, "CourseViewModel destruido: viewModelScope cancela sus corrutinas")
+        super.onCleared()
     }
 
     fun clearEnrollment() {

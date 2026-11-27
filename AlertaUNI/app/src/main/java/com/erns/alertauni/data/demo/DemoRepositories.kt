@@ -254,10 +254,13 @@ class FakeStudentRepository @Inject constructor(
 ) : StudentRepository {
     override suspend fun getStudentEnrollment() = Result.success(store.enrollments.toList())
 
-    override suspend fun findCourse(classCode: ClassCodeRequest): Result<StudentEnrollment> =
-        if (classCode.classCode.equals(DemoConfig.CODE_TO_FIND, ignoreCase = true))
+    override suspend fun findCourse(classCode: ClassCodeRequest): Result<StudentEnrollment> {
+        // DEMO: latencia de red simulada para poder ver la carga y la cancelacion.
+        kotlinx.coroutines.delay(800)
+        return if (classCode.classCode.equals(DemoConfig.CODE_TO_FIND, ignoreCase = true))
             Result.success(store.enrollment("cat-3", "1703140", "Base de Datos II", "A"))
         else Result.failure(Exception("Curso no encontrado"))
+    }
 
     override suspend fun courseEnroll(courseEnrollRequest: CourseEnrollRequest): Result<CourseEnrollResponse> {
         if (store.enrollments.none { it.course_catalog_id == courseEnrollRequest.courseCatalogId }) {

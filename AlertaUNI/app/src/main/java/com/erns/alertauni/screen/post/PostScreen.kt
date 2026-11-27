@@ -80,7 +80,14 @@ fun PostScreen(
     LaunchedEffect(Unit) {
         postViewModel.postState.collect { state ->
             when (state) {
+                is PostViewModel.PostState.Queued -> {
+                    // Op. 3: WorkManager lo publicara en cuanto haya red (aunque se cierre la app).
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Anuncio en cola: se publicará cuando haya conexión")
+                    }
+                }
                 is PostViewModel.PostState.Saved -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar("Anuncio publicado")
                     postViewModel.resetPostState()
                 }

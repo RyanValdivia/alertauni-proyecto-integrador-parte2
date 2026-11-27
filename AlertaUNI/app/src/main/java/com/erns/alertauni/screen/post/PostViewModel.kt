@@ -1,30 +1,39 @@
 package com.erns.alertauni.screen.post
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.PostRequest
 import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
+import com.erns.alertauni.work.BackgroundWork
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class PostViewModel @Inject constructor(
     private val repository: PostRepository,
-    private val dataStoreHelper: DataStoreHelper
+    private val dataStoreHelper: DataStoreHelper,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
     private val TAG = "PostViewModel"
 
     sealed class PostState {
         object Idle : PostState()
         object Loading : PostState()
+        /** El anuncio esta en la cola de WorkManager y se publicara cuando haya red. */
+        object Queued : PostState()
         object Saved : PostState()
         object UnSaved : PostState()
     }
@@ -94,27 +103,20 @@ class PostViewModel @Inject constructor(
         contentPost: String,
         priority: String = "medium"
     ) {
+        // Op. 3: la publicacion la hace WorkManager (cola persistente con reintento y red).
+        val workId = BackgroundWork.publishPost(
+            appContext, courseCatalogId, titlePost, contentPost, priority
+        )
+        _postState.value = PostState.Queued
         viewModelScope.launch {
-            val postRequest = PostRequest(
-                course_catalog_id = courseCatalogId,
-                title = titlePost,
-                content = contentPost,
-                is_private = false,
-                allow_comments = true,
-                priority = priority
-            )
-
-            repository.sendPost(postRequest).onSuccess { postAddResponse ->
+            val info = WorkManager.getInstance(appContext).getWorkInfoByIdFlow(workId)
+                .first { it != null && it.state.isFinished }
+            if (info?.state == WorkInfo.State.SUCCEEDED) {
                 _postState.value = PostState.Saved
-                // Mejora (P2, act. 2): sin este refresh el anuncio nuevo no
-                // aparecía en la lista hasta reabrir la app.
                 getPost()
-
-            }.onFailure {
-                Log.d(TAG, it.message.toString())
+            } else {
                 _postState.value = PostState.UnSaved
             }
-
         }
     }
 

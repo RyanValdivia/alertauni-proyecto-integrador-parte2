@@ -89,9 +89,9 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 |---|---|---|
 | 1. Push FCM | `FirebaseMessagingService` + Coroutines (`Dispatchers.IO`) | Ya existía |
 | 2. Sync notificaciones | WorkManager periódico (con red) + Coroutines al abrir la pantalla | **Implementado** |
-| 3. Publicar con reintento | WorkManager (`OneTimeWorkRequest`, red, backoff) leyendo borradores de Room | Propuesto |
+| 3. Publicar con reintento | WorkManager (`OneTimeWorkRequest`, red, backoff) | **Implementado** |
 | 4. Token FCM | WorkManager (`OneTimeWork`, con red, reintento) | **Implementado** |
-| 5. Catálogo / QR | Kotlin Coroutines con `viewModelScope` | Ya existía |
+| 5. Catálogo / QR | Kotlin Coroutines con `viewModelScope` | **Reforzado** |
 
 ### Kotlin Coroutines
 - **Por qué:** trabajo corto, ligado a la pantalla, con cancelación automática al destruirse el ViewModel.
@@ -122,7 +122,7 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 
 ---
 
-## 5. Implementación (Op. 2 y Op. 4)
+## 5. Implementación (Op. 2, 3, 4 y 5)
 
 ### Qué se agregó
 - **Dependencias:** `androidx.work:work-runtime-ktx:2.9.1`, `androidx.hilt:hilt-work:1.2.0` y su compilador `kapt`.
@@ -131,6 +131,8 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 - **`work/BackgroundWork.kt`:** programa el trabajo periódico (15 min, solo con red), una sincronización inmediata al iniciar y el registro único del token.
 - **`AlertUniApp.kt` y `AndroidManifest.xml`:** WorkManager se inicializa con `HiltWorkerFactory` (`Configuration.Provider`) y se desactiva el inicializador por defecto.
 - **`LoginViewModel.kt` y `MiFirebaseService.onNewToken`:** ahora delegan el registro del token en el Worker.
+- **`work/PublishPostWorker.kt` (Op. 3):** publica un anuncio con `PostRepository.sendPost`. El anuncio viaja en el `inputData`, que WorkManager guarda en disco. Si falla, reintenta con backoff hasta 5 veces. `PostViewModel.sendPost` ahora encola el trabajo, pone el estado `Queued` ("Anuncio en cola: se publicará cuando haya conexión"), observa el resultado con `getWorkInfoByIdFlow` y refresca el muro al terminar.
+- **`CourseViewModel.findCourse` (Op. 5):** sigue con corrutinas (`viewModelScope`), ahora con la consulta explícita en `Dispatchers.IO`, cancelación de la búsqueda anterior (`findJob?.cancel()`) y trazas con el tag `BG-Coroutines`. En el demo, `FakeStudentRepository.findCourse` simula 800 ms de latencia de red.
 - **`data/demo/DemoNotificationRepository.kt`:** en modo demo, `refresh()` inserta en Room un aviso "Sincronización en segundo plano" para que el trabajo del Worker sea visible. No simula una respuesta real del servidor.
 
 ### Fragmentos de código
@@ -138,6 +140,18 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 **Worker de sincronización**
 
 ![SyncNotificationsWorker](evidencias/code_1_SyncNotificationsWorker.png)
+
+**Worker de publicación (Op. 3)**
+
+![PublishPostWorker](evidencias/code_5_PublishPostWorker.png)
+
+**Encolado desde el ViewModel (Op. 3)**
+
+![PostViewModel.sendPost](evidencias/code_6_PostViewModel_sendPost.png)
+
+**Corrutinas en la búsqueda de cursos (Op. 5)**
+
+![CourseViewModel.findCourse](evidencias/code_7_CourseViewModel_findCourse.png)
 
 **Worker de registro del token FCM**
 
@@ -186,7 +200,35 @@ La captura muestra la app con sesión iniciada y el icono de avión en la barra 
 
 > **Atención:** en el emulador Firebase rechazó obtener un token nuevo (`Please set a valid API key`), porque `google-services.json` es de demostración. El Worker usó el token que ya estaba en DataStore y el registro lo respondió `FakeAuthRepository`. Esto demuestra la programación y ejecución del Worker, no un registro real en Supabase.
 
-### 6.4 Pantalla de login (modo demo)
+### 6.4 Publicación en cola (Op. 3)
+1. Con el modo avión activado, el docente publica un anuncio. La app responde de inmediato "Anuncio en cola: se publicará cuando haya conexión". El muro sigue en 43 anuncios y el log no muestra actividad: el Worker espera la red.
+2. Se cierra el proceso de la app (`am kill`). Al restaurar la red, WorkManager reinicia el proceso y publica el anuncio (`id=1000`).
+3. Al abrir la app, el muro muestra 44 anuncios, con el nuevo arriba.
+
+![Formulario de nuevo anuncio](evidencias/06_op3_formulario.png)
+
+![Sin red: anuncio en cola](evidencias/07_op3_en_cola_sin_red.png)
+
+![Log: el anuncio se publica al volver la red, con la app cerrada](evidencias/log_3_publicacion_en_cola.png)
+
+![Muro con 44 anuncios y el nuevo arriba](evidencias/08_op3_publicado_con_app_cerrada.png)
+
+> **Límites de esta prueba.** En el demo los anuncios viven en memoria del proceso. Funciona porque el Worker reinició el mismo proceso que luego usa la app, pero un reinicio del dispositivo no conservaría los anuncios demo. Con el backend real el anuncio queda guardado en el servidor. Además, si el servidor crea el anuncio pero la respuesta se pierde, el reintento podría duplicarlo; haría falta un identificador de idempotencia en el backend.
+>
+> **Alcance.** Solo se cambió la publicación de anuncios públicos (`PostViewModel.sendPost`). Los mensajes privados y los comentarios siguen enviándose directamente.
+
+### 6.5 Corrutinas en Cursos y QR (Op. 5)
+Como estudiante, en Cursos se pulsa "+", se escribe `ABC123` y se busca. El log muestra que la corrutina nace en el hilo principal, la consulta pasa a un hilo de IO y el resultado vuelve a la UI sin congelarla.
+
+![Pantalla Cursos](evidencias/09_op5_cursos.png)
+
+![Curso encontrado](evidencias/10_op5_curso_encontrado.png)
+
+![Log de corrutinas](evidencias/log_4_corrutinas.png)
+
+> **Lo que no pude demostrar:** la cancelación de la búsqueda anterior. El diálogo vacía el campo tras cada búsqueda, así que no se pueden lanzar dos búsquedas seguidas desde la UI. El código existe (`findJob?.cancel()`), pero no vi el mensaje `CANCELADO` en el log. Sería visible con el escáner QR leyendo códigos en ráfaga, que el emulador no puede hacer. Tampoco se probó la cancelación por destruir el ViewModel.
+
+### 6.6 Pantalla de login (modo demo)
 
 ![Login en modo demo](evidencias/01_login.png)
 
@@ -195,6 +237,5 @@ La captura muestra la app con sesión iniciada y el icono de avión en la barra 
 ## 7. Limitaciones y pendientes
 - **Op. 1 no se probó de punta a punta:** el emulador no recibe push reales con la configuración de demostración de Firebase.
 - **Op. 1, guardado en Room:** `saveNotificationToDatabase` usa un `CoroutineScope` suelto. Si el sistema mata el servicio justo después de recibir el mensaje, la notificación podría no guardarse. Mejora natural: un Worker de "guardar notificación".
-- **Op. 3 (publicación con reintento)** queda como propuesta; no se implementó.
 - **Force-stop:** cancela los jobs de WorkManager hasta que el usuario vuelve a abrir la app.
 - **Backend real:** para usarlo hay que volver a enlazar los `*RepositoryImpl` en `RepositoryModule.kt` y poner las credenciales en `local.properties`.
