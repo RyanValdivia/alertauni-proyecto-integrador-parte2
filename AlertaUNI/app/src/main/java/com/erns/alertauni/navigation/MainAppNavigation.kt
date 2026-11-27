@@ -94,7 +94,8 @@ fun MainMenuScreen(userType: String) {
             listOf(
                 RouteMainMenu.Posts,
                 RouteMainMenu.TeacherContacts,
-                RouteMainMenu.Courses
+                RouteMainMenu.Courses,
+                RouteMainMenu.Notifications
             )
         )
     } else if (userType == "STUDENT") {
@@ -102,7 +103,8 @@ fun MainMenuScreen(userType: String) {
             listOf(
                 RouteMainMenu.Posts,
                 RouteMainMenu.StudentContacts,
-                RouteMainMenu.Courses
+                RouteMainMenu.Courses,
+                RouteMainMenu.Notifications
             )
         )
     }
@@ -211,7 +213,17 @@ fun MainMenuScreen(userType: String) {
             composable(RouteMainMenu.StudentContacts.route) {
                 StudentContactScreen()
             }
-
+            composable(RouteMainMenu.Notifications.route) {
+                com.erns.alertauni.screen.notifications.NotificationCenterScreen(
+                    onNavigateBack = {
+                        navController.navigate(RouteMainMenu.Posts.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
         }
     }
 }

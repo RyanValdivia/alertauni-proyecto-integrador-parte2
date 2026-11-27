@@ -23,12 +23,13 @@ class PostViewModel @Inject constructor(
     private val TAG = "PostViewModel"
 
     sealed class PostState {
+        object Idle : PostState()
         object Loading : PostState()
         object Saved : PostState()
         object UnSaved : PostState()
     }
 
-    private val _postState = MutableStateFlow<PostState>(PostState.Loading)
+    private val _postState = MutableStateFlow<PostState>(PostState.Idle)
     val postState: StateFlow<PostState> = _postState
     private val _announcements = MutableStateFlow<List<PostEntity>>(emptyList())
     val announcements: StateFlow<List<PostEntity>> = _announcements
@@ -105,6 +106,8 @@ class PostViewModel @Inject constructor(
 
             repository.sendPost(postRequest).onSuccess { postAddResponse ->
                 _postState.value = PostState.Saved
+                // Mejora (P2, act. 2): sin este refresh el anuncio nuevo no
+                // aparecía en la lista hasta reabrir la app.
                 getPost()
 
             }.onFailure {
@@ -113,6 +116,10 @@ class PostViewModel @Inject constructor(
             }
 
         }
+    }
+
+    fun resetPostState() {
+        _postState.value = PostState.Idle
     }
 
     private fun getCourseCatalog() {

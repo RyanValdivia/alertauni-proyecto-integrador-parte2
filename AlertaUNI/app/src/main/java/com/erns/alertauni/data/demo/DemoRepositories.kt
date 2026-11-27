@@ -178,6 +178,8 @@ class FakeAuthRepository @Inject constructor(
 
     override suspend fun updateProfile(googleAccountRequest: GoogleAccountRequest): Result<UserProfileResponse> =
         Result.success(UserProfileResponse(DemoConfig.EMAIL, 1, "2026-09-27"))
+
+    override suspend fun updateFcmToken(fcmToken: String): Result<Unit> = Result.success(Unit)
 }
 
 class FakeAccountRepository @Inject constructor() : AccountRepository {

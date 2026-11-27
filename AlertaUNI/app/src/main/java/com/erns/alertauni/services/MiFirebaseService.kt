@@ -34,36 +34,51 @@ class MiFirebaseService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        val titulo = remoteMessage.notification?.title ?: ""
-        val body = remoteMessage.notification?.body ?: ""
+        val titulo = remoteMessage.notification?.title 
+            ?: remoteMessage.data["title"] 
+            ?: remoteMessage.data["titulo"] 
+            ?: "AlertaUNI"
+        val body = remoteMessage.notification?.body 
+            ?: remoteMessage.data["body"] 
+            ?: remoteMessage.data["mensaje"] 
+            ?: ""
+
+        var cursoId = remoteMessage.data["cursoId"] ?: ""
+        var mensaje = body
+        var fechahora = remoteMessage.data["fechahora"] ?: ""
 
         if (body.isNotEmpty()) {
             try {
-                val json = JSONObject(body)
-                val mensaje = json.getString("mensaje")
-                val fechahora = json.getString("fechahora")
-
-                mostrarNotificacion(titulo, mensaje)
-                saveNotificationToDatabase(titulo, mensaje, fechahora)
-
-                Log.d("FCM", "Mensaje: $mensaje")
-                Log.d("FCM", "FechaHora: $fechahora")
+                if (body.trim().startsWith("{")) {
+                    val json = JSONObject(body)
+                    if (json.has("mensaje")) {
+                        mensaje = json.getString("mensaje")
+                    }
+                    if (json.has("fechahora")) {
+                        fechahora = json.getString("fechahora")
+                    }
+                    if (json.has("cursoId")) {
+                        cursoId = json.getString("cursoId")
+                    }
+                }
             } catch (e: Exception) {
-                Log.e("FCM", "Error parseando JSON de notificación", e)
-                mostrarNotificacion(titulo, body)
+                Log.e("FCM", "Error parseando contenido JSON de notificación", e)
             }
-        } else {
-            Log.d("FCM", "El cuerpo del mensaje está vacío")
         }
+
+        if (fechahora.isEmpty()) {
+            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            fechahora = sdf.format(java.util.Date())
+        }
+
+        mostrarNotificacion(titulo, mensaje)
+        saveNotificationToDatabase(titulo, cursoId, mensaje, fechahora, remoteMessageId = remoteMessage.data["notificationId"]?.toLongOrNull())
     }
 
     private fun mostrarNotificacion(titulo: String, mensaje: String) {
         val canalId = "moodle_notificaciones"
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
-        // Build.VERSION_CODES.O is 26, minSdk is 28, so this is always true but good to keep for clarity 
-        // OR we can just remove the check if we want to follow the lint advice strictly.
-        // The lint says "SDK_INT is always >= 28".
         val canal = NotificationChannel(
             canalId,
             "Actualizaciones Moodle",
@@ -74,25 +89,31 @@ class MiFirebaseService : FirebaseMessagingService() {
         val notificacion = NotificationCompat.Builder(this, canalId)
             .setContentTitle(titulo)
             .setContentText(mensaje)
-            .setSmallIcon(R.drawable.ic_launcher_background) // usa tu ícono
+            .setSmallIcon(R.drawable.ic_launcher_background)
             .setAutoCancel(true)
             .build()
 
         manager.notify(System.currentTimeMillis().toInt(), notificacion)
     }
 
-    private fun saveNotificationToDatabase(cursoId: String, mensaje: String, fechaHora: String) {
-        val db = Room.databaseBuilder(this, AppDatabase::class.java, "notificaciones-db").fallbackToDestructiveMigration().build()
-        val dao = db.notificacionDao()
-
+    private fun saveNotificationToDatabase(titulo: String, cursoId: String, mensaje: String, fechaHora: String, remoteMessageId: Long? = null) {
+        val dao = AppDatabase.getInstance(applicationContext).notificacionDao()
         val notificacionEntity = NotificacionEntity(
+            titulo = titulo,
             cursoId = cursoId,
             mensaje = mensaje,
-            fecha = fechaHora
+            fecha = fechaHora,
+            leida = false,
+            remoteId = remoteMessageId
         )
 
         CoroutineScope(Dispatchers.IO).launch {
-            dao.insertar(notificacionEntity)
+            try {
+                dao.insertar(notificacionEntity)
+                Log.d("FCM", "Notificación guardada en Room exitosamente: $titulo")
+            } catch (e: Exception) {
+                Log.e("FCM", "Error al guardar notificación en Room", e)
+            }
         }
     }
 }

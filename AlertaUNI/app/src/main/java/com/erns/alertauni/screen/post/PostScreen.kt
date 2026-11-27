@@ -75,6 +75,24 @@ fun PostScreen(
         }
     }
 
+    // Mejora (P2, act. 2): feedback de éxito/error al publicar; la lista ya
+    // se refresca sola porque PostViewModel.sendPost() llama getPost().
+    LaunchedEffect(Unit) {
+        postViewModel.postState.collect { state ->
+            when (state) {
+                is PostViewModel.PostState.Saved -> {
+                    snackbarHostState.showSnackbar("Anuncio publicado")
+                    postViewModel.resetPostState()
+                }
+                is PostViewModel.PostState.UnSaved -> {
+                    snackbarHostState.showSnackbar("No se pudo publicar el anuncio")
+                    postViewModel.resetPostState()
+                }
+                else -> {}
+            }
+        }
+    }
+
     val onClickNewPost: (String, String, String, String, String, String) -> Unit =
         { courseCatalogId, courseCode, courseName, titlePost, contentPost, priority ->
             showAddDialog.value = false

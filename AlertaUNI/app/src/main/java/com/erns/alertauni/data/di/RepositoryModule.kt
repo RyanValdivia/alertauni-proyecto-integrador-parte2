@@ -29,48 +29,54 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindPostRepository(
-        postRepositoryImpl: com.erns.alertauni.data.demo.FakePostRepository
+        postRepositoryImpl: PostRepositoryImpl
     ): PostRepository
 
     @Binds
     @Singleton
     abstract fun bindCommentRepository(
-        commentRepositoryImpl: com.erns.alertauni.data.demo.FakeCommentRepository
+        commentRepositoryImpl: CommentRepositoryImpl
     ): CommentRepository
 
     @Binds
     @Singleton
     abstract fun bindAuthRepository(
-        authRepositoryImpl: com.erns.alertauni.data.demo.FakeAuthRepository
+        authRepositoryImpl: AuthRepositoryImpl
     ): AuthRepository
 
     @Binds
     @Singleton
     abstract fun bindAccountRepository(
-        accountRepositoryImpl: com.erns.alertauni.data.demo.FakeAccountRepository
+        accountRepositoryImpl: AccountRepositoryImpl
     ): AccountRepository
 
     @Binds
     @Singleton
     abstract fun bindCourseRepository(
-        courseRepositoryImpl: com.erns.alertauni.data.demo.FakeCourseRepository
+        courseRepositoryImpl: CourseRepositoryImpl
     ): CourseRepository
 
     @Binds
     @Singleton
     abstract fun bindStudentRepository(
-        studentRepositoryImpl: com.erns.alertauni.data.demo.FakeStudentRepository
+        studentRepositoryImpl: StudentRepositoryImpl
     ): StudentRepository
 
     @Binds
     @Singleton
     abstract fun bindContactRepository(
-        contactRepositoryImpl: com.erns.alertauni.data.demo.FakeContactRepository
+        contactRepositoryImpl: ContactRepositoryImpl
     ): ContactRepository
 
     @Binds
     @Singleton
     abstract fun bindAnnounceRepository(
-        announceRepositoryImpl: com.erns.alertauni.data.demo.FakeAnnounceRepository
+        announceRepositoryImpl: AnnounceRepositoryImpl
     ): AnnounceRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNotificationRepository(
+        notificationRepositoryImpl: com.erns.alertauni.data.repository.NotificationRepositoryImpl
+    ): com.erns.alertauni.data.repository.NotificationRepository
 }

@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import com.erns.alertauni.data.model.DraftEntity
 import com.erns.alertauni.data.model.NotificacionEntity
 
-@Database(entities = [NotificacionEntity::class, DraftEntity::class], version = 3)
+@Database(entities = [NotificacionEntity::class, DraftEntity::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun notificacionDao(): NotificacionDao
     abstract fun draftDao(): DraftDao
@@ -23,7 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "notificaciones-db"
-                ).fallbackToDestructiveMigration().build()
+@Database(entities = [NotificacionEntity::class, DraftEntity::class], version = 5, exportSchema = false)
                 INSTANCE = instance
                 instance
             }

@@ -19,3 +19,5 @@ local.properties
 .kotlin/
 .idea/
 pglite-debug.log
+# Caché local del Supabase CLI (login/link) -- no es secreto, pero es por máquina
+supabase/.temp/
