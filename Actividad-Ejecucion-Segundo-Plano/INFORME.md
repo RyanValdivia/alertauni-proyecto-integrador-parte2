@@ -57,10 +57,10 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 - **Cuándo:** al iniciar sesión y cada vez que Firebase renueva el token, lo que puede ocurrir con la app cerrada.
 - **Por qué:** sin token registrado no llegan notificaciones. Es una tarea corta y diferible, pero no puede perderse.
 
-### Op. 5. Carga de datos y validación del QR de inscripción
-- **Tarea:** consultar el catálogo y los cursos del estudiante, y validar el código QR (TOTP) al inscribirse (`CourseViewModel.findCourse` y `courseEnroll`).
-- **Cuándo:** al abrir Mis cursos o escanear un QR.
-- **Por qué:** son llamadas de red que no deben congelar la cámara ni la pantalla. El QR es de corta vida, así que la validación debe ser inmediata.
+### Op. 5. Búsqueda de curso por código o QR e inscripción
+- **Tarea:** buscar un curso por su código, escrito a mano o leído con el escáner QR (la cámara solo entrega ese código; no hay TOTP en AlertaUNI), y luego inscribirse (`CourseViewModel.findCourse` y `courseEnroll`).
+- **Cuándo:** cuando el estudiante pulsa buscar en "Agregar curso" o escanea un QR, y luego al pulsar Registrarme.
+- **Por qué:** son llamadas de red que no deben congelar la cámara ni la pantalla. Hay una persona esperando el resultado en pantalla, así que la respuesta debe ser inmediata.
 
 ---
 
@@ -72,14 +72,14 @@ Se identificaron cinco operaciones. Todas se apoyan en código existente.
 | 2. Sync notificaciones | Sí, al estar en la pantalla | Debe terminar la sincronización en curso | No es obligatorio, pero conviene periódicamente | Sí, reintentar al volver la red | Puede esperar unos minutos |
 | 3. Publicar con reintento | Sí | Sí, no se cancela al navegar | Sí, un envío ya confirmado debe completarse | Sí, para no perder contenido | Inmediata con red; si no, diferida |
 | 4. Token FCM | Sí, tras el login | Sí | Sí (lo dispara el sistema) | Sí | Puede esperar hasta tener red |
-| 5. Catálogo / QR | Sí, solo con la pantalla visible | No: se cancela con la pantalla | No | No: sin red se muestra error y el usuario reintenta | Inmediata (el QR caduca) |
+| 5. Catálogo / QR | Sí, solo con la pantalla visible | No: se cancela con la pantalla | No | No: sin red se muestra error y el usuario reintenta | Inmediata (hay un usuario esperando) |
 
 ### Justificación
 - **Op. 1:** la entrega la hace Google Play Services y despierta `MiFirebaseService` con la app cerrada. El valor de la notificación está en su inmediatez.
 - **Op. 2:** es un espejo del servidor, así que perder una ejecución no es grave; la siguiente la corrige.
 - **Op. 3:** es la única operación que crea datos del usuario; perderla es inaceptable, por eso necesita garantía de ejecución con reintento.
 - **Op. 4:** si falla el registro, el usuario deja de recibir avisos sin darse cuenta; debe reintentarse hasta lograrse.
-- **Op. 5:** está ligada a la interacción en curso y el QR caduca; reintentar más tarde no tiene sentido.
+- **Op. 5:** está ligada a la interacción en curso: hay un usuario esperando en pantalla, y si falla puede reintentar él mismo. Inscribirlo horas después, cuando ya no mira la app, no tendría sentido. (El TOTP con caducidad existe solo en el prototipo `project/`, no en AlertaUNI.)
 
 ---
 
