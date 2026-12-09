@@ -60,7 +60,9 @@ fun PostScreen(
     snackbarHostState: SnackbarHostState,
     onFabActionReady: (() -> Unit) -> Unit,
     initialCourseFilter: String? = null,
-    onCourseFilterApplied: () -> Unit = {}
+    onCourseFilterApplied: () -> Unit = {},
+    targetPostId: Int? = null,
+    onTargetPostOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val postViewModel: PostViewModel = hiltViewModel()
@@ -200,7 +202,10 @@ fun PostScreen(
             onClickComment = onClickComment,
             pending = pendingPosts.value,
             onRetryPending = { postViewModel.retryPending(it) },
-            onDiscardPending = { postViewModel.discardPending(it) }
+            onDiscardPending = { postViewModel.discardPending(it) },
+            // Propaga el anuncio objetivo proveniente de la notificación push
+            targetPostId = targetPostId,
+            onTargetPostOpened = onTargetPostOpened
         )
         return
     }

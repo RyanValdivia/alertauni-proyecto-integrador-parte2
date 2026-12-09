@@ -23,9 +23,12 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -44,7 +47,11 @@ import com.erns.alertauni.screen.post.PostScreen
 
 
 @Composable
-fun MainAppNavigation(navController: NavHostController = rememberNavController()) {
+fun MainAppNavigation(
+    navController: NavHostController = rememberNavController(),
+    pendingPostId: Int? = null,
+    onPendingPostConsumed: () -> Unit = {}
+) {
     val userTypeSelected = remember { mutableStateOf("") }
     NavHost(
         navController = navController,
@@ -76,20 +83,44 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
     }
 
     if(userTypeSelected.value.isNotEmpty()){
-        MainMenuScreen(userTypeSelected.value)
+        // Pasa el postId pendiente al menú principal una vez que el usuario autenticó su sesión
+        MainMenuScreen(
+            userType = userTypeSelected.value,
+            pendingPostId = pendingPostId,
+            onPendingPostConsumed = onPendingPostConsumed
+        )
     }
 }
 
 @Composable
-fun MainMenuScreen(userType: String) {
+fun MainMenuScreen(
+    userType: String,
+    pendingPostId: Int? = null,
+    onPendingPostConsumed: () -> Unit = {}
+) {
     val items = mutableListOf<RouteMainMenu>()
     val fabAction = remember { mutableStateOf<() -> Unit>({}) }
     // Filtro de curso pendiente al navegar desde Mis Cursos hacia el muro de anuncios
     val pendingCourseFilter = remember { mutableStateOf<String?>(null) }
+    // Id del anuncio a abrir automáticamente al pulsar una notificación push o del centro de alertas
+    var targetPostId by remember { mutableStateOf<Int?>(null) }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val currentBackStackEntry = navController.currentBackStackEntryAsState()
     val currentDestination = currentBackStackEntry.value?.destination?.route
+
+    // LaunchedEffect redirige al muro de anuncios cuando llega un postId desde una notificación
+    LaunchedEffect(pendingPostId) {
+        if (pendingPostId != null) {
+            targetPostId = pendingPostId
+            onPendingPostConsumed()
+            navController.navigate(RouteMainMenu.Posts.route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     if (userType == "PROFESSOR") {
         items.addAll(
@@ -192,7 +223,10 @@ fun MainMenuScreen(userType: String) {
                     onFabActionReady = { fabAction.value = it },
                     // Aplica el curso seleccionado desde la lista de cursos si existe
                     initialCourseFilter = pendingCourseFilter.value,
-                    onCourseFilterApplied = { pendingCourseFilter.value = null }
+                    onCourseFilterApplied = { pendingCourseFilter.value = null },
+                    // Abre automáticamente el detalle del anuncio al llegar desde una notificación
+                    targetPostId = targetPostId,
+                    onTargetPostOpened = { targetPostId = null }
                 )
             }
             composable(
@@ -231,6 +265,15 @@ fun MainMenuScreen(userType: String) {
             composable(RouteMainMenu.Notifications.route) {
                 com.erns.alertauni.screen.notifications.NotificationCenterScreen(
                     onNavigateBack = {
+                        navController.navigate(RouteMainMenu.Posts.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    // Permite abrir el anuncio correspondiente también desde el Centro de Notificaciones
+                    onOpenPost = { postId ->
+                        targetPostId = postId
                         navController.navigate(RouteMainMenu.Posts.route) {
                             popUpTo(navController.graph.startDestinationId) { saveState = true }
                             launchSingleTop = true

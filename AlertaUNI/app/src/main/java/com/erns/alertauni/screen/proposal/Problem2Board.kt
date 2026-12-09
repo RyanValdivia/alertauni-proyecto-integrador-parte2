@@ -127,7 +127,9 @@ fun Problem2Board(
     onClickComment: (String) -> Unit,
     pending: List<PendingPostEntity> = emptyList(),
     onRetryPending: (String) -> Unit = {},
-    onDiscardPending: (String) -> Unit = {}
+    onDiscardPending: (String) -> Unit = {},
+    targetPostId: Int? = null,
+    onTargetPostOpened: () -> Unit = {}
 ) {
     val cfg = ProposalConfig
     // Criterios de busqueda/filtro en el ViewModel (MVVM): sobreviven a la navegacion a Comentarios
@@ -141,6 +143,24 @@ fun Problem2Board(
     var detailId by remember { mutableStateOf(cfg.p2Detail) }
     var adv by remember { mutableStateOf(cfg.p2Adv) }
     var searchOpen by remember { mutableStateOf(cfg.p2Search || cfg.p2Query.isNotEmpty()) }
+    // Evita refrescar en bucle si el anuncio de la notificación aún no aparece o no está autorizado
+    var refreshedForTarget by remember(targetPostId) { mutableStateOf(false) }
+
+    // LaunchedEffect abre el detalle del anuncio indicado por la notificación (descargando si falta)
+    LaunchedEffect(targetPostId, posts) {
+        if (targetPostId != null) {
+            val found = posts.any { it.id == targetPostId }
+            if (found) {
+                showDrafts = false
+                adv = 0
+                detailId = targetPostId
+                onTargetPostOpened()
+            } else if (!refreshedForTarget) {
+                refreshedForTarget = true
+                vm.refresh()
+            }
+        }
+    }
 
     val filtered = remember(posts, query, course, vis, sort, from, to) {
         applyCriteria(posts, query, course, vis, sort, from, to)
