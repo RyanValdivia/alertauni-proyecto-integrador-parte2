@@ -77,6 +77,7 @@ import com.erns.alertauni.ui.theme.MySurfaceColor
 fun NotificationCenterScreen(
     onNavigateBack: () -> Unit,
     onOpenPost: (Int) -> Unit = {},
+    accountMenu: @Composable () -> Unit = {},
     viewModel: NotificationCenterViewModel = hiltViewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
@@ -161,6 +162,8 @@ fun NotificationCenterScreen(
                             )
                         }
                     }
+                    // Menú discreto de cuenta/cerrar sesión integrado en la barra superior
+                    accountMenu()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MyPrimaryColor

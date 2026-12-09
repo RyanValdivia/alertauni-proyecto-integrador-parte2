@@ -129,7 +129,8 @@ fun Problem2Board(
     onRetryPending: (String) -> Unit = {},
     onDiscardPending: (String) -> Unit = {},
     targetPostId: Int? = null,
-    onTargetPostOpened: () -> Unit = {}
+    onTargetPostOpened: () -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     val cfg = ProposalConfig
     // Criterios de busqueda/filtro en el ViewModel (MVVM): sobreviven a la navegacion a Comentarios
@@ -199,7 +200,8 @@ fun Problem2Board(
             onDetail = { detailId = it.id }, onComments = { onClickComment(it.id.toString()) },
             pending = pending,
             courseOf = { id -> courses.firstOrNull { it.id == id }?.let { "${it.courseCode} · ${it.courseName}" } ?: "" },
-            onRetryPending = onRetryPending, onDiscardPending = onDiscardPending
+            onRetryPending = onRetryPending, onDiscardPending = onDiscardPending,
+            accountMenu = accountMenu
         )
         else -> if (adv == 1) {
             AdvancedForm(
@@ -277,7 +279,8 @@ private fun AltB(
     onClear: () -> Unit, draftCount: Int, onDrafts: () -> Unit,
     onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit,
     pending: List<PendingPostEntity> = emptyList(), courseOf: (String) -> String = { "" },
-    onRetryPending: (String) -> Unit = {}, onDiscardPending: (String) -> Unit = {}
+    onRetryPending: (String) -> Unit = {}, onDiscardPending: (String) -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     var courseMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -288,11 +291,13 @@ private fun AltB(
 
     Column(Modifier.fillMaxSize().background(MySecondaryColor)) {
         // Cabecera compacta
-        Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Anuncios", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onDrafts) {
                 Text("Borradores ($draftCount)", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
+            // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
+            accountMenu()
         }
         Column(Modifier.background(MySurfaceColor).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(

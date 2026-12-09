@@ -62,7 +62,8 @@ fun PostScreen(
     initialCourseFilter: String? = null,
     onCourseFilterApplied: () -> Unit = {},
     targetPostId: Int? = null,
-    onTargetPostOpened: () -> Unit = {}
+    onTargetPostOpened: () -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val postViewModel: PostViewModel = hiltViewModel()
@@ -205,7 +206,8 @@ fun PostScreen(
             onDiscardPending = { postViewModel.discardPending(it) },
             // Propaga el anuncio objetivo proveniente de la notificación push
             targetPostId = targetPostId,
-            onTargetPostOpened = onTargetPostOpened
+            onTargetPostOpened = onTargetPostOpened,
+            accountMenu = accountMenu
         )
         return
     }

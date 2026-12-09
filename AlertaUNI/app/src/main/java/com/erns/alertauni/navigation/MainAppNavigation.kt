@@ -3,17 +3,16 @@ package com.erns.alertauni.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
-import com.erns.alertauni.screen.proposal.Audience
-import com.erns.alertauni.screen.proposal.ProposalConfig
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -22,14 +21,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -37,13 +40,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.erns.alertauni.screen.common.AccountMenuButton
 import com.erns.alertauni.screen.contact.StudentContactScreen
 import com.erns.alertauni.screen.contact.TeacherContactScreen
 import com.erns.alertauni.screen.course.StudentCourseScreen
 import com.erns.alertauni.screen.login.LoginScreen
+import com.erns.alertauni.screen.login.LoginViewModel
 import com.erns.alertauni.screen.login.ProfileScreen
 import com.erns.alertauni.screen.post.PostCommentScreen
 import com.erns.alertauni.screen.post.PostScreen
+import com.erns.alertauni.screen.proposal.Audience
+import com.erns.alertauni.screen.proposal.ProposalConfig
+import com.erns.alertauni.ui.theme.MyMutedForegroundColor
+import com.erns.alertauni.ui.theme.MyPrimaryColor
+import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
+import com.erns.alertauni.ui.theme.MySurfaceColor
 
 
 @Composable
@@ -52,6 +63,9 @@ fun MainAppNavigation(
     pendingPostId: Int? = null,
     onPendingPostConsumed: () -> Unit = {}
 ) {
+    // ViewModel compartido para mantener sincronizado el inicio y cierre de sesión
+    val loginViewModel: LoginViewModel = hiltViewModel()
+    val activeEmail by loginViewModel.activeEmail.collectAsState()
     val userTypeSelected = remember { mutableStateOf("") }
     NavHost(
         navController = navController,
@@ -68,7 +82,8 @@ fun MainAppNavigation(
                 },
                 onLoginSuccess = {userType ->
                     userTypeSelected.value = userType
-                }
+                },
+                viewModel = loginViewModel
             )
         }
 
@@ -83,11 +98,16 @@ fun MainAppNavigation(
     }
 
     if(userTypeSelected.value.isNotEmpty()){
-        // Pasa el postId pendiente al menú principal una vez que el usuario autenticó su sesión
+        // Pasa el postId pendiente y callback de cierre de sesión al menú principal
         MainMenuScreen(
             userType = userTypeSelected.value,
+            activeEmail = activeEmail,
             pendingPostId = pendingPostId,
-            onPendingPostConsumed = onPendingPostConsumed
+            onPendingPostConsumed = onPendingPostConsumed,
+            onLogout = {
+                loginViewModel.logout()
+                userTypeSelected.value = ""
+            }
         )
     }
 }
@@ -95,8 +115,10 @@ fun MainAppNavigation(
 @Composable
 fun MainMenuScreen(
     userType: String,
+    activeEmail: String = "",
     pendingPostId: Int? = null,
-    onPendingPostConsumed: () -> Unit = {}
+    onPendingPostConsumed: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
     val items = mutableListOf<RouteMainMenu>()
     val fabAction = remember { mutableStateOf<() -> Unit>({}) }
@@ -104,6 +126,8 @@ fun MainMenuScreen(
     val pendingCourseFilter = remember { mutableStateOf<String?>(null) }
     // Id del anuncio a abrir automáticamente al pulsar una notificación push o del centro de alertas
     var targetPostId by remember { mutableStateOf<Int?>(null) }
+    // Controla el diálogo de confirmación antes de cerrar sesión
+    var showLogoutDialog by remember { mutableStateOf(false) }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val currentBackStackEntry = navController.currentBackStackEntryAsState()
@@ -139,6 +163,15 @@ fun MainMenuScreen(
                 RouteMainMenu.Courses,
                 RouteMainMenu.Notifications
             )
+        )
+    }
+
+    // Slot reutilizable de cuenta/cerrar sesión para incrustar en la cabecera nativa de cada vista
+    val accountMenu: @Composable () -> Unit = {
+        AccountMenuButton(
+            userType = userType,
+            activeEmail = activeEmail,
+            onRequestLogout = { showLogoutDialog = true }
         )
     }
 
@@ -226,7 +259,8 @@ fun MainMenuScreen(
                     onCourseFilterApplied = { pendingCourseFilter.value = null },
                     // Abre automáticamente el detalle del anuncio al llegar desde una notificación
                     targetPostId = targetPostId,
-                    onTargetPostOpened = { targetPostId = null }
+                    onTargetPostOpened = { targetPostId = null },
+                    accountMenu = accountMenu
                 )
             }
             composable(
@@ -252,15 +286,16 @@ fun MainMenuScreen(
                             launchSingleTop = true
                             restoreState = true
                         }
-                    }
+                    },
+                    accountMenu = accountMenu
                 )
             }
 
             composable(RouteMainMenu.TeacherContacts.route) {
-                TeacherContactScreen()
+                TeacherContactScreen(accountMenu = accountMenu)
             }
             composable(RouteMainMenu.StudentContacts.route) {
-                StudentContactScreen()
+                StudentContactScreen(accountMenu = accountMenu)
             }
             composable(RouteMainMenu.Notifications.route) {
                 com.erns.alertauni.screen.notifications.NotificationCenterScreen(
@@ -279,10 +314,42 @@ fun MainMenuScreen(
                             launchSingleTop = true
                             restoreState = true
                         }
-                    }
+                    },
+                    accountMenu = accountMenu
                 )
             }
         }
+    }
+
+    // Diálogo de confirmación para salir de la cuenta actual y cambiar de usuario
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            containerColor = MySurfaceColor,
+            title = { Text("¿Cerrar sesión?") },
+            text = {
+                Text(
+                    if (activeEmail.isNotBlank()) "Saldrás de la cuenta $activeEmail."
+                    else "Saldrás de la sesión actual para ingresar con otra cuenta."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MyPrimaryColor)
+                ) {
+                    Text("Cerrar sesión", color = MyPrimaryForegroundColor)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Cancelar", color = MyMutedForegroundColor)
+                }
+            }
+        )
     }
 }
 

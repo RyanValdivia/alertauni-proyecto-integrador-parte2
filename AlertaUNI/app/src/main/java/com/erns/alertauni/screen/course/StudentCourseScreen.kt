@@ -79,7 +79,8 @@ fun StudentCourseScreen(
     viewModel: CourseViewModel = hiltViewModel(),
     snackbarHostState: SnackbarHostState,
     onFabActionReady: (() -> Unit) -> Unit,
-    onViewCourseAnnouncements: (String) -> Unit = {}
+    onViewCourseAnnouncements: (String) -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     // Observa estados reactivos del ViewModel en lugar de duplicarlos en estados locales
     val coursesUiState by viewModel.coursesUiState.collectAsState()
@@ -174,7 +175,8 @@ fun StudentCourseScreen(
         onToggleCourseType = viewModel::setCourseTypeFilter,
         onClearFilters = viewModel::clearFilters,
         onRefresh = viewModel::refreshCourses,
-        onCourseClick = { selectedCourse = it }
+        onCourseClick = { selectedCourse = it },
+        accountMenu = accountMenu
     )
 }
 
@@ -192,7 +194,8 @@ fun StudentCourseScreenLayout(
     onToggleCourseType: (String) -> Unit,
     onClearFilters: () -> Unit,
     onRefresh: () -> Unit,
-    onCourseClick: (StudentEnrollment) -> Unit
+    onCourseClick: (StudentEnrollment) -> Unit,
+    accountMenu: @Composable () -> Unit = {}
 ) {
     var searchOpen by remember { mutableStateOf(false) }
 
@@ -213,7 +216,8 @@ fun StudentCourseScreenLayout(
                 onSearchQueryChange("")
             },
             onSearchQueryChange = onSearchQueryChange,
-            onRefresh = onRefresh
+            onRefresh = onRefresh,
+            accountMenu = accountMenu
         )
 
         // Renderiza la pantalla según el estado de carga, error o éxito de los cursos
@@ -297,7 +301,8 @@ private fun CoursesHeader(
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    accountMenu: @Composable () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -366,6 +371,8 @@ private fun CoursesHeader(
                         modifier = Modifier.size(26.dp)
                     )
                 }
+                // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
+                accountMenu()
             }
         }
     }
