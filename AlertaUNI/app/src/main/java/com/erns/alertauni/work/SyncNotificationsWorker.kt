@@ -20,6 +20,7 @@ class SyncNotificationsWorker @AssistedInject constructor(
     private val repository: NotificationRepository
 ) : CoroutineWorker(context, params) {
 
+    // Ejecuta la sincronización en segundo plano mediante CoroutineWorker y backoff exponencial
     override suspend fun doWork(): Result {
         Log.d(TAG, "Sync iniciada (intento ${runAttemptCount + 1})")
         return repository.refresh().fold(

@@ -70,7 +70,7 @@ class NotificationRepositoryImpl @Inject constructor(
     private suspend fun upsertRemote(item: NotificationItem) {
         val fecha = formatFecha(item.createdAt)
         val updated = notificacionDao.actualizarRemota(
-            item.id, item.title, item.message, item.courseCode, fecha, item.read
+            item.id, item.title, item.message, item.courseCode, fecha, item.read, item.postId
         )
         if (updated == 0) {
             notificacionDao.insertar(
@@ -80,7 +80,9 @@ class NotificationRepositoryImpl @Inject constructor(
                     mensaje = item.message,
                     fecha = fecha,
                     leida = item.read,
-                    remoteId = item.id
+                    remoteId = item.id,
+                    // Conserva postId remoto para permitir navegación directa desde el historial
+                    postId = item.postId
                 )
             )
         }

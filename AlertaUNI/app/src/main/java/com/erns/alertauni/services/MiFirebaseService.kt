@@ -1,12 +1,6 @@
 package com.erns.alertauni.services
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.room.Room
-import com.erns.alertauni.R
 import com.erns.alertauni.data.local.AppDatabase
 import com.erns.alertauni.data.model.NotificacionEntity
 import com.erns.alertauni.domain.manager.DataStoreHelper
@@ -16,107 +10,93 @@ import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
+/**
+ * Servicio receptor de Firebase Cloud Messaging (FCM).
+ * Se ejecuta en segundo plano incluso con la app cerrada al llegar mensajes data-only de FCM.
+ */
 @AndroidEntryPoint
 class MiFirebaseService : FirebaseMessagingService() {
 
     @Inject
     lateinit var dataStoreHelper: DataStoreHelper
 
+    // Scope supervisado en Dispatchers.IO para persistir tokens y alertas sin bloquear el hilo principal
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Se invoca al rotar/generar el token FCM incluso con la app cerrada
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.d("FCM", "Nuevo token: $token")
-        CoroutineScope(Dispatchers.IO).launch {
+        Log.d(TAG, "Nuevo token FCM recibido")
+        // Guarda el token localmente en Dispatchers.IO
+        serviceScope.launch {
             dataStoreHelper.saveFCMToken(token)
         }
-        // Token renovado (puede pasar con la app cerrada): registro garantizado con WorkManager.
+        // Delega a WorkManager el envío al servidor con reintento automático si no hay conexión
         BackgroundWork.registerFcmToken(applicationContext, token)
     }
 
+    // Se ejecuta al recibir un push FCM (en primer plano, segundo plano o app cerrada si usa payload data)
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        val titulo = remoteMessage.notification?.title 
-            ?: remoteMessage.data["title"] 
-            ?: remoteMessage.data["titulo"] 
-            ?: "AlertaUNI"
-        val body = remoteMessage.notification?.body 
-            ?: remoteMessage.data["body"] 
-            ?: remoteMessage.data["mensaje"] 
-            ?: ""
-
-        var cursoId = remoteMessage.data["cursoId"] ?: ""
-        var mensaje = body
-        var fechahora = remoteMessage.data["fechahora"] ?: ""
-
-        if (body.isNotEmpty()) {
-            try {
-                if (body.trim().startsWith("{")) {
-                    val json = JSONObject(body)
-                    if (json.has("mensaje")) {
-                        mensaje = json.getString("mensaje")
-                    }
-                    if (json.has("fechahora")) {
-                        fechahora = json.getString("fechahora")
-                    }
-                    if (json.has("cursoId")) {
-                        cursoId = json.getString("cursoId")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("FCM", "Error parseando contenido JSON de notificación", e)
-            }
-        }
-
-        if (fechahora.isEmpty()) {
-            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-            fechahora = sdf.format(java.util.Date())
-        }
-
-        mostrarNotificacion(titulo, mensaje)
-        saveNotificationToDatabase(titulo, cursoId, mensaje, fechahora, remoteMessageId = remoteMessage.data["notificationId"]?.toLongOrNull())
-    }
-
-    private fun mostrarNotificacion(titulo: String, mensaje: String) {
-        val canalId = "moodle_notificaciones"
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-
-        val canal = NotificationChannel(
-            canalId,
-            "Actualizaciones Moodle",
-            NotificationManager.IMPORTANCE_HIGH
+        val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+        // Extrae solo título, resumen breve acotado e id del anuncio (descarta adjuntos/cuerpo completo)
+        val parsed = NotificationSummaryFormatter.parsePayload(
+            notificationTitle = remoteMessage.notification?.title,
+            notificationBody = remoteMessage.notification?.body,
+            data = remoteMessage.data,
+            fallbackTimestamp = now
         )
-        manager.createNotificationChannel(canal)
 
-        val notificacion = NotificationCompat.Builder(this, canalId)
-            .setContentTitle(titulo)
-            .setContentText(mensaje)
-            .setSmallIcon(R.drawable.ic_launcher_background)
-            .setAutoCancel(true)
-            .build()
+        // Presenta la notificación Android con PendingIntent hacia MainActivity y el postId del anuncio
+        AnnouncementNotificationHelper.showAnnouncementNotification(
+            context = applicationContext,
+            rawTitle = parsed.title,
+            rawSummary = parsed.briefSummary,
+            postId = parsed.postId,
+            courseCode = parsed.courseCode
+        )
 
-        manager.notify(System.currentTimeMillis().toInt(), notificacion)
+        // Guarda el historial en Room en segundo plano (Dispatchers.IO) para el Centro de Alertas
+        saveNotificationToDatabase(parsed)
     }
 
-    private fun saveNotificationToDatabase(titulo: String, cursoId: String, mensaje: String, fechaHora: String, remoteMessageId: Long? = null) {
+    // Inserta la notificación en Room usando serviceScope (Dispatchers.IO)
+    private fun saveNotificationToDatabase(parsed: ParsedAnnouncementPush) {
         val dao = AppDatabase.getInstance(applicationContext).notificacionDao()
-        val notificacionEntity = NotificacionEntity(
-            titulo = titulo,
-            cursoId = cursoId,
-            mensaje = mensaje,
-            fecha = fechaHora,
+        val entity = NotificacionEntity(
+            titulo = parsed.title,
+            cursoId = parsed.courseCode,
+            mensaje = parsed.briefSummary,
+            fecha = parsed.timestamp,
             leida = false,
-            remoteId = remoteMessageId
+            remoteId = parsed.remoteNotificationId,
+            postId = parsed.postId
         )
 
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                dao.insertar(notificacionEntity)
-                Log.d("FCM", "Notificación guardada en Room exitosamente: $titulo")
-            } catch (e: Exception) {
-                Log.e("FCM", "Error al guardar notificación en Room", e)
+        serviceScope.launch {
+            runCatching {
+                dao.insertar(entity)
+                Log.d(TAG, "Notificación guardada en Room: ${parsed.title} (postId=${parsed.postId})")
+            }.onFailure { e ->
+                Log.e(TAG, "Error al guardar notificación en Room", e)
             }
         }
+    }
+
+    // Libera el CoroutineScope del servicio cuando Android destruye MiFirebaseService
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "FCM-Service"
     }
 }

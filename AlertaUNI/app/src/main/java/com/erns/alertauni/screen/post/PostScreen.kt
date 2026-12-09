@@ -60,7 +60,12 @@ fun PostScreen(
     modifier: Modifier = Modifier,
     onClickComment: (String) -> Unit,
     snackbarHostState: SnackbarHostState,
-    onFabActionReady: (() -> Unit) -> Unit
+    onFabActionReady: (() -> Unit) -> Unit,
+    initialCourseFilter: String? = null,
+    onCourseFilterApplied: () -> Unit = {},
+    targetPostId: Int? = null,
+    onTargetPostOpened: () -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val postViewModel: PostViewModel = hiltViewModel()
@@ -73,18 +78,26 @@ fun PostScreen(
     val username by postViewModel.username.collectAsStateWithLifecycle()
 
     // Carga inicial solo si la lista está vacía (evita recargar todo el muro al volver a la pantalla).
-    LaunchedEffect(postViewModel) {
-        postViewModel.loadPostsIfEmpty()
-    }
-
-    // Suscripción incremental ligada al ciclo de vida de la pantalla del muro:
-    // se activa al entrar y se libera limpiamente al salir.
-    DisposableEffect(postViewModel) {
-        postViewModel.startRealtimeUpdates()
-        onDispose {
-            postViewModel.stopRealtimeUpdates()
+        LaunchedEffect(postViewModel) {
+            postViewModel.loadPostsIfEmpty()
         }
-    }
+
+        // Suscripción incremental ligada al ciclo de vida de la pantalla del muro:
+        // se activa al entrar y se libera limpiamente al salir.
+        DisposableEffect(postViewModel) {
+            postViewModel.startRealtimeUpdates()
+            onDispose {
+                postViewModel.stopRealtimeUpdates()
+            }
+        }
+
+        // Aplica filtro de curso recibido desde Mis Cursos y limpia el estado temporal
+        LaunchedEffect(initialCourseFilter) {
+            if (!initialCourseFilter.isNullOrBlank()) {
+                postViewModel.setCourse(initialCourseFilter)
+                onCourseFilterApplied()
+            }
+        }
 
     // Feedback de éxito/error al publicar; la actualización de la lista ocurre
     // de forma incremental sin volver a descargar todos los anuncios.
@@ -199,7 +212,11 @@ fun PostScreen(
             onClickComment = onClickComment,
             pending = pendingPosts,
             onRetryPending = { postViewModel.retryPending(it) },
-            onDiscardPending = { postViewModel.discardPending(it) }
+            onDiscardPending = { postViewModel.discardPending(it) },
+            // Propaga el anuncio objetivo proveniente de la notificación push
+            targetPostId = targetPostId,
+            onTargetPostOpened = onTargetPostOpened,
+            accountMenu = accountMenu
         )
         return
     }

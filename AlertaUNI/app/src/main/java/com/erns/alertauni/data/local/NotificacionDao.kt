@@ -40,6 +40,7 @@ interface NotificacionDao {
     @Query("DELETE FROM notificaciones WHERE remoteId IS NOT NULL")
     suspend fun eliminarRemotas()
 
-    @Query("UPDATE notificaciones SET leida = :leida, titulo = :titulo, mensaje = :mensaje, cursoId = :cursoId, fecha = :fecha WHERE remoteId = :remoteId")
-    suspend fun actualizarRemota(remoteId: Long, titulo: String, mensaje: String, cursoId: String, fecha: String, leida: Boolean): Int
+    // Actualiza notificación remota conservando también el postId asociado al anuncio
+    @Query("UPDATE notificaciones SET leida = :leida, titulo = :titulo, mensaje = :mensaje, cursoId = :cursoId, fecha = :fecha, postId = COALESCE(:postId, postId) WHERE remoteId = :remoteId")
+    suspend fun actualizarRemota(remoteId: Long, titulo: String, mensaje: String, cursoId: String, fecha: String, leida: Boolean, postId: Int? = null): Int
 }

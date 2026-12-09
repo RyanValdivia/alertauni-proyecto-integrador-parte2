@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
@@ -36,15 +37,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.erns.alertauni.data.demo.DemoConfig
 import com.erns.alertauni.data.model.NotificacionEntity
+import kotlinx.coroutines.launch
 import com.erns.alertauni.ui.theme.MyBackgroundColor
 import com.erns.alertauni.ui.theme.MyBorderColor
 import com.erns.alertauni.ui.theme.MyForegroundColor
@@ -69,6 +76,8 @@ import com.erns.alertauni.ui.theme.MySurfaceColor
 @Composable
 fun NotificationCenterScreen(
     onNavigateBack: () -> Unit,
+    onOpenPost: (Int) -> Unit = {},
+    accountMenu: @Composable () -> Unit = {},
     viewModel: NotificationCenterViewModel = hiltViewModel()
 ) {
     val notifications by viewModel.notifications.collectAsState()
@@ -76,8 +85,19 @@ fun NotificationCenterScreen(
     val currentFilter by viewModel.filter.collectAsState()
     var selectedNotification by remember { mutableStateOf<NotificacionEntity?>(null) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+    val localSnackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // DisposableEffect limpia diálogos temporales al abandonar la pantalla de notificaciones
+    DisposableEffect(Unit) {
+        onDispose {
+            selectedNotification = null
+            showClearConfirmDialog = false
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(localSnackbarHost) },
         topBar = {
             TopAppBar(
                 title = {
@@ -107,6 +127,22 @@ fun NotificationCenterScreen(
                     }
                 },
                 actions = {
+                    // Botón solo en modo demo para probar push en 4s aunque se cierre la app
+                    if (DemoConfig.ENABLED) {
+                        IconButton(onClick = {
+                            viewModel.scheduleDemoPush(delaySeconds = 4L)
+                            scope.launch {
+                                localSnackbarHost.currentSnackbarData?.dismiss()
+                                localSnackbarHost.showSnackbar("Push programado en 4s (puedes cerrar la app)")
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = "Simular push de anuncio",
+                                tint = MyPrimaryForegroundColor
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = { viewModel.markAllAsRead() },
                         enabled = unreadCount > 0
@@ -126,6 +162,8 @@ fun NotificationCenterScreen(
                             )
                         }
                     }
+                    // Menú discreto de cuenta/cerrar sesión integrado en la barra superior
+                    accountMenu()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MyPrimaryColor
@@ -240,8 +278,27 @@ fun NotificationCenterScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { selectedNotification = null }) {
-                    Text("Cerrar")
+                // Si la notificación está vinculada a un anuncio, permite abrirlo directamente
+                val linkedPostId = item.postId
+                if (linkedPostId != null && linkedPostId > 0) {
+                    Button(onClick = {
+                        viewModel.markAsReadIfNeeded(item)
+                        selectedNotification = null
+                        onOpenPost(linkedPostId)
+                    }) {
+                        Text("Ver anuncio")
+                    }
+                } else {
+                    Button(onClick = { selectedNotification = null }) {
+                        Text("Cerrar")
+                    }
+                }
+            },
+            dismissButton = {
+                if (item.postId != null && item.postId > 0) {
+                    TextButton(onClick = { selectedNotification = null }) {
+                        Text("Cerrar")
+                    }
                 }
             }
         )

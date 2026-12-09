@@ -125,7 +125,10 @@ fun Problem2Board(
     onClickComment: (String) -> Unit,
     pending: List<PendingPostEntity> = emptyList(),
     onRetryPending: (String) -> Unit = {},
-    onDiscardPending: (String) -> Unit = {}
+    onDiscardPending: (String) -> Unit = {},
+    targetPostId: Int? = null,
+    onTargetPostOpened: () -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     val cfg = ProposalConfig
     // Criterios de busqueda/filtro en el ViewModel (MVVM): sobreviven a la navegacion a Comentarios
@@ -139,6 +142,24 @@ fun Problem2Board(
     var detailId by remember { mutableStateOf(cfg.p2Detail) }
     var adv by remember { mutableStateOf(cfg.p2Adv) }
     var searchOpen by remember { mutableStateOf(cfg.p2Search || cfg.p2Query.isNotEmpty()) }
+    // Evita refrescar en bucle si el anuncio de la notificación aún no aparece o no está autorizado
+    var refreshedForTarget by remember(targetPostId) { mutableStateOf(false) }
+
+    // LaunchedEffect abre el detalle del anuncio indicado por la notificación (descargando si falta)
+    LaunchedEffect(targetPostId, posts) {
+        if (targetPostId != null) {
+            val found = posts.any { it.id == targetPostId }
+            if (found) {
+                showDrafts = false
+                adv = 0
+                detailId = targetPostId
+                onTargetPostOpened()
+            } else if (!refreshedForTarget) {
+                refreshedForTarget = true
+                vm.refresh()
+            }
+        }
+    }
 
     val filtered = remember(posts, query, course, vis, sort, from, to) {
         applyCriteria(posts, query, course, vis, sort, from, to)
@@ -177,7 +198,8 @@ fun Problem2Board(
             onDetail = { detailId = it.id }, onComments = { onClickComment(it.id.toString()) },
             pending = pending,
             courseOf = { id -> courses.firstOrNull { it.id == id }?.let { "${it.courseCode} · ${it.courseName}" } ?: "" },
-            onRetryPending = onRetryPending, onDiscardPending = onDiscardPending
+            onRetryPending = onRetryPending, onDiscardPending = onDiscardPending,
+            accountMenu = accountMenu
         )
         else -> if (adv == 1) {
             AdvancedForm(
@@ -255,7 +277,8 @@ private fun AltB(
     onClear: () -> Unit, draftCount: Int, onDrafts: () -> Unit,
     onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit,
     pending: List<PendingPostEntity> = emptyList(), courseOf: (String) -> String = { "" },
-    onRetryPending: (String) -> Unit = {}, onDiscardPending: (String) -> Unit = {}
+    onRetryPending: (String) -> Unit = {}, onDiscardPending: (String) -> Unit = {},
+    accountMenu: @Composable () -> Unit = {}
 ) {
     var courseMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -266,11 +289,13 @@ private fun AltB(
 
     Column(Modifier.fillMaxSize().background(MySecondaryColor)) {
         // Cabecera compacta
-        Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Anuncios", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onDrafts) {
                 Text("Borradores ($draftCount)", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
+            // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
+            accountMenu()
         }
         Column(Modifier.background(MySurfaceColor).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(

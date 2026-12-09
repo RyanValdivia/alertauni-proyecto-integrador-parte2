@@ -49,7 +49,8 @@ import javax.inject.Singleton
  */
 object DemoConfig {
     const val ENABLED = true
-    const val EMAIL = "demo@alertauni.test"
+    // Correo de respaldo si aún no hay sesión iniciada en DataStore
+    const val EMAIL = "esuarezlo@gmail.com"
     const val CODE_TO_FIND = "ABC123"
 
     /**
@@ -58,6 +59,55 @@ object DemoConfig {
      * Se activa al abrir la app:  --ez drop_response true
      */
     @Volatile var dropNextResponse = false
+}
+
+// Modelo de cuenta de prueba para acceso rápido en modo demo (obligatorias y adicionales)
+data class DemoAccount(
+    val email: String,
+    val firstname: String,
+    val surname: String,
+    val userType: String,
+    val label: String,
+    val isMandatory: Boolean = false
+)
+
+// Catálogo centralizado con las cuentas obligatorias del enunciado y cuentas extra de prueba
+object TestAccountsCatalog {
+    val mandatoryProfessor = DemoAccount(
+        email = "esuarezlo@unsa.edu.pe",
+        firstname = "Ernesto",
+        surname = "Suárez López",
+        userType = "PROFESSOR",
+        label = "Docente obligatorio",
+        isMandatory = true
+    )
+
+    val mandatoryStudent = DemoAccount(
+        email = "esuarezlo@gmail.com",
+        firstname = "Ernesto",
+        surname = "Suárez",
+        userType = "STUDENT",
+        label = "Estudiante obligatorio",
+        isMandatory = true
+    )
+
+    val mandatoryAccounts: List<DemoAccount> = listOf(
+        mandatoryProfessor,
+        mandatoryStudent
+    )
+
+    val additionalAccounts: List<DemoAccount> = listOf(
+        DemoAccount("rvaldiviase@unsa.edu.pe", "Ryan", "Valdivia", "STUDENT", "Estudiante · Ryan Valdivia"),
+        DemoAccount("jajra@unsa.edu.pe", "Anthony", "Ajra", "STUDENT", "Estudiante · Anthony Ajra"),
+        DemoAccount("dhuacanij@unsa.edu.pe", "Denise", "Huacani", "STUDENT", "Estudiante · Denise Huacani"),
+        DemoAccount("shanccom@unsa.edu.pe", "Sergio", "Hancco", "STUDENT", "Estudiante · Sergio Hancco")
+    )
+
+    val allAccounts: List<DemoAccount> = mandatoryAccounts + additionalAccounts
+
+    // Devuelve la cuenta obligatoria correspondiente al rol cuando se usa startDemoSession(role)
+    fun defaultForRole(userType: String): DemoAccount =
+        if (userType == "PROFESSOR") mandatoryProfessor else mandatoryStudent
 }
 
 /** Almacen unico compartido por todos los repositorios falsos. */
@@ -70,12 +120,21 @@ class DemoStore @Inject constructor() {
     )
 
     val posts = mutableListOf(
+        // Anuncio privado de ejemplo dirigido a la cuenta obligatoria de estudiante (esuarezlo@gmail.com)
         PostEntity(
-            id = 7, authorName = "Dra. Rosa Quispe", authorType = 1, courseCode = "1703121",
+            id = 900, authorName = "Ernesto Suárez López", authorType = 1, courseCode = "1703133",
+            courseName = "Introducción al Desarrollo de Nuevas Plataformas",
+            title = "Observación personalizada (Privado)",
+            content = "Hola Ernesto, revisa el avance de notificaciones FCM y confirma tu inscripción en el curso.",
+            allowComments = true, countComments = 0, isPrivate = true,
+            date = "01/10/2026", receiverPrivate = "Ernesto Suárez", priority = "high"
+        ),
+        PostEntity(
+            id = 7, authorName = "Ernesto Suárez López", authorType = 1, courseCode = "1703121",
             courseName = "Ingeniería de Software",
             title = "Observaciones del avance", content = "Revisé tu avance del proyecto. Falta incluir el diagrama de clases y las pruebas de la API. Corrige esos puntos y súbelo nuevamente antes de la próxima semana.",
             allowComments = true, countComments = 1, isPrivate = true,
-            date = "30/09/2026", receiverPrivate = "Carlos Ríos", priority = "high"
+            date = "30/09/2026", receiverPrivate = "Ryan Valdivia", priority = "high"
         ),
         PostEntity(
             id = 6, authorName = "Dr. Luis Mamani", authorType = 1, courseCode = "1703140",
@@ -100,11 +159,11 @@ class DemoStore @Inject constructor() {
             date = "27/09/2026", receiverPrivate = "", priority = "high"
         ),
         PostEntity(
-            id = 4, authorName = "Dra. Rosa Quispe", authorType = 1, courseCode = "1703133",
+            id = 4, authorName = "Ernesto Suárez López", authorType = 1, courseCode = "1703133",
             courseName = "Introducción al Desarrollo de Nuevas Plataformas",
             title = "Reunión de asesoría", content = "Te espero el lunes a las 15:00 en mi oficina para revisar tu parte del examen.",
             allowComments = true, countComments = 0, isPrivate = true,
-            date = "26/09/2026", receiverPrivate = "Lucía Flores", priority = "medium"
+            date = "26/09/2026", receiverPrivate = "Denise Huacani", priority = "medium"
         ),
         PostEntity(
             id = 2, authorName = "Dra. Rosa Quispe", authorType = 1, courseCode = "1703121",
@@ -118,7 +177,7 @@ class DemoStore @Inject constructor() {
             courseName = "Base de Datos II",
             title = "Clase de repaso", content = "El sábado habrá clase de repaso en el laboratorio 3.",
             allowComments = true, countComments = 0, isPrivate = true,
-            date = "20/09/2026", receiverPrivate = "Ana Torres", priority = "low"
+            date = "20/09/2026", receiverPrivate = "Sergio Hancco", priority = "low"
         )
     )
 
@@ -128,23 +187,27 @@ class DemoStore @Inject constructor() {
 
     val comments = mutableMapOf(
         3 to mutableListOf(
-            CommentEntity(1, 3, "Ana Torres", "¿El informe es en PDF?", "ana@unsa.edu.pe", false, "27/09/2026 10:02"),
-            CommentEntity(2, 3, "Dra. Rosa Quispe", "Sí, en PDF y con capturas.", "docente@unsa.edu.pe", false, "27/09/2026 10:15")
+            CommentEntity(1, 3, "Sergio Hancco", "¿El informe es en PDF?", "shanccom@unsa.edu.pe", false, "27/09/2026 10:02"),
+            CommentEntity(2, 3, "Ernesto Suárez López", "Sí, en PDF y con capturas.", "esuarezlo@unsa.edu.pe", false, "27/09/2026 10:15")
         ),
         2 to mutableListOf(
-            CommentEntity(3, 2, "Carlos Ríos", "¿Se entrega por grupo?", "carlos@unsa.edu.pe", false, "25/09/2026 18:40")
+            CommentEntity(3, 2, "Anthony Ajra", "¿Se entrega por grupo?", "jajra@unsa.edu.pe", false, "25/09/2026 18:40")
         )
     )
 
     val enrollments = mutableListOf(
-        enrollment("cat-1", "1703133", "Introducción al Desarrollo de Nuevas Plataformas", "A"),
-        enrollment("cat-2", "1703121", "Ingeniería de Software", "B")
+        // Cursos precargados con el docente obligatorio en 1703133 y Rosa Quispe en 1703121
+        enrollment("cat-1", "1703133", "Introducción al Desarrollo de Nuevas Plataformas", "A", "Ernesto", "Suárez López", "esuarezlo@unsa.edu.pe"),
+        enrollment("cat-2", "1703121", "Ingeniería de Software", "B", "Rosa", "Quispe", "rquispe@unsa.edu.pe")
     )
 
+    // Lista de estudiantes precargados incluyendo a esuarezlo@gmail.com y los 4 integrantes del equipo
     val students = listOf(
-        StudentEntity("cat-1", "s1", "20230001", "Ana", "Torres", "ana@unsa.edu.pe"),
-        StudentEntity("cat-1", "s2", "20230002", "Carlos", "Ríos", "carlos@unsa.edu.pe"),
-        StudentEntity("cat-1", "s3", "20230003", "Lucía", "Flores", "lucia@unsa.edu.pe")
+        StudentEntity("cat-1", "s0", "20200001", "Ernesto", "Suárez", "esuarezlo@gmail.com"),
+        StudentEntity("cat-1", "s1", "20230001", "Ryan", "Valdivia", "rvaldiviase@unsa.edu.pe"),
+        StudentEntity("cat-1", "s2", "20230002", "Anthony", "Ajra", "jajra@unsa.edu.pe"),
+        StudentEntity("cat-1", "s3", "20230003", "Denise", "Huacani", "dhuacanij@unsa.edu.pe"),
+        StudentEntity("cat-1", "s4", "20230004", "Sergio", "Hancco", "shanccom@unsa.edu.pe")
     )
 
     var nextPostId = 1000
@@ -182,10 +245,18 @@ class DemoStore @Inject constructor() {
         }
     }
 
-    fun enrollment(catalogId: String, code: String, name: String, group: String) = StudentEnrollment(
+    fun enrollment(
+        catalogId: String,
+        code: String,
+        name: String,
+        group: String,
+        teacherFirstName: String = "Rosa",
+        teacherSurname: String = "Quispe",
+        teacherEmail: String = "rquispe@unsa.edu.pe"
+    ) = StudentEnrollment(
         course_catalog_id = catalogId, courseId = "c-$catalogId", courseCode = code, courseName = name,
         semester = "2026-B", courseType = "Teoría", groupType = group,
-        firstname = "Rosa", surname = "Quispe", email = "docente@unsa.edu.pe"
+        firstname = teacherFirstName, surname = teacherSurname, email = teacherEmail
     )
 }
 
@@ -195,11 +266,16 @@ class FakeAuthRepository @Inject constructor(
     override suspend fun signInSupaWithGoogle(googleIdToken: String): Result<UserInfo> =
         Result.failure(UnsupportedOperationException("Login real deshabilitado en modo demo"))
 
-    override suspend fun checkProfile(): Result<UserProfile> =
-        Result.success(UserProfile(DemoConfig.EMAIL, dataStore.getUserType() ?: "STUDENT"))
+    // Usa el correo activo guardado en DataStore para identificar correctamente cada cuenta de prueba
+    override suspend fun checkProfile(): Result<UserProfile> {
+        val email = dataStore.getEmail().ifBlank { DemoConfig.EMAIL }
+        return Result.success(UserProfile(email, dataStore.getUserType() ?: "STUDENT"))
+    }
 
-    override suspend fun updateProfile(googleAccountRequest: GoogleAccountRequest): Result<UserProfileResponse> =
-        Result.success(UserProfileResponse(DemoConfig.EMAIL, 1, "2026-09-27"))
+    override suspend fun updateProfile(googleAccountRequest: GoogleAccountRequest): Result<UserProfileResponse> {
+        val email = dataStore.getEmail().ifBlank { googleAccountRequest.email.ifBlank { DemoConfig.EMAIL } }
+        return Result.success(UserProfileResponse(email, 1, "2026-09-27"))
+    }
 
     override suspend fun updateFcmToken(fcmToken: String): Result<Unit> = Result.success(Unit)
 }
@@ -306,10 +382,12 @@ class FakeCommentRepository @Inject constructor(
     override suspend fun sendComment(commentRequest: CommentRequest): Result<Boolean> {
         val postId = commentRequest.post_id.toInt()
         val list = store.comments.getOrPut(postId) { mutableListOf() }
+        // Registra el correo real de la cuenta activa para distinguir comentarios propios (isMine)
+        val authorEmail = dataStore.getEmail().ifBlank { DemoConfig.EMAIL }
         list.add(
             CommentEntity(
                 store.nextCommentId++, postId, dataStore.getFirstname() + " " + dataStore.getSurname(),
-                commentRequest.content, DemoConfig.EMAIL, true, "28/09/2026"
+                commentRequest.content, authorEmail, true, "28/09/2026"
             )
         )
         val i = store.posts.indexOfFirst { it.id == postId }
@@ -422,7 +500,7 @@ private fun generatedPosts(): List<PostEntity> {
         "Se informa que la próxima sesión se desarrollará en modalidad mixta. Los grupos deberán presentar el avance del proyecto con el repositorio actualizado, el informe parcial en PDF y una demostración breve de las funcionalidades implementadas. Cada grupo dispondrá de diez minutos y se evaluará la claridad de la exposición, la calidad del código y el cumplimiento de la rúbrica publicada. Cualquier inconveniente debe comunicarse con anticipación.",
         "Recuerden que la evaluación considerará tanto la implementación como la comprensión individual de cada integrante. Prepárense para responder preguntas sobre las decisiones de diseño, la arquitectura MVVM, el uso de Room para el almacenamiento local y las pruebas realizadas con usuarios ajenos al equipo. Lleven evidencias en capturas de pantalla."
     )
-    val students = listOf("Ana Torres", "Carlos Ríos", "Lucía Flores")
+    val students = listOf("Ryan Valdivia", "Anthony Ajra", "Denise Huacani", "Sergio Hancco", "Ernesto Suárez")
     val priorities = listOf("high", "medium", "low")
     return (0 until 36).map { i ->
         val c = courses[i % 3]
@@ -435,7 +513,7 @@ private fun generatedPosts(): List<PostEntity> {
             title = titles[i % titles.size] + if (i >= titles.size) " (${i / titles.size + 1})" else "",
             content = body, allowComments = true, countComments = (i * 3) % 7, isPrivate = priv,
             date = "%02d/%02d/2026".format(day, month),
-            receiverPrivate = if (priv) students[i % 3] else "", priority = priorities[(i / 2) % 3]
+            receiverPrivate = if (priv) students[i % students.size] else "", priority = priorities[(i / 2) % 3]
         )
     }
 }

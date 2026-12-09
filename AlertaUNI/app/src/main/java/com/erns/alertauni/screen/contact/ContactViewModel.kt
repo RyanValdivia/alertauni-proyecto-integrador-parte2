@@ -12,11 +12,14 @@ import com.erns.alertauni.data.repository.AnnounceRepository
 import com.erns.alertauni.data.repository.ContactRepository
 import com.erns.alertauni.data.repository.OutboxRepository
 import com.erns.alertauni.data.repository.StudentRepository
+import com.erns.alertauni.domain.manager.DataStoreHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -24,7 +27,8 @@ class ContactViewModel @Inject constructor(
     private val contactRepository: ContactRepository,
     private val studentRepository: StudentRepository,
     private val announceRepository: AnnounceRepository,
-    private val outbox: OutboxRepository
+    private val outbox: OutboxRepository,
+    private val dataStoreHelper: DataStoreHelper
 ) : ViewModel() {
     private val TAG = "ContactViewModel"
     private val _students = MutableStateFlow<List<StudentEntity>>(emptyList())
@@ -34,13 +38,29 @@ class ContactViewModel @Inject constructor(
     val studentEnrollmentList: StateFlow<List<StudentEnrollment>> =
         _studentEnrollmentList.asStateFlow()
 
+    // Nombre del usuario activo cargado en Dispatchers.IO para mostrarlo en la cabecera
+    private val _username = MutableStateFlow("")
+    val username: StateFlow<String> = _username.asStateFlow()
+
     init {
+        loadUserInfo()
         getCourses()
     }
 
-    private fun getCourses() {
+    private fun loadUserInfo() {
         viewModelScope.launch {
-            studentRepository.getStudentEnrollment()
+            val fullName = withContext(Dispatchers.IO) {
+                "${dataStoreHelper.getFirstname()} ${dataStoreHelper.getSurname()}".trim()
+            }
+            _username.value = fullName
+        }
+    }
+
+    fun getCourses() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                studentRepository.getStudentEnrollment()
+            }
                 .onSuccess {
                     _studentEnrollmentList.value = it
 
@@ -53,7 +73,9 @@ class ContactViewModel @Inject constructor(
 
     fun getStudentByCourse(courseCatalogRequest: CourseCatalogRequest) {
         viewModelScope.launch {
-            contactRepository.getStudentsByCourse(courseCatalogRequest).onSuccess {
+            withContext(Dispatchers.IO) {
+                contactRepository.getStudentsByCourse(courseCatalogRequest)
+            }.onSuccess {
                 _students.value = it
             }.onFailure {
                 Log.d(TAG, it.message.toString())

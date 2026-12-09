@@ -32,7 +32,8 @@ import com.erns.alertauni.ui.theme.MySecondaryColor
 @Composable
 fun SearchBoxComponent(
     userName:String,
-    title:String
+    title:String,
+    trailingAction: @Composable () -> Unit = {}
 ) {
     val showSearch = remember { mutableStateOf(false) }
     val query = remember { mutableStateOf("") }
@@ -74,16 +75,20 @@ fun SearchBoxComponent(
                     fontSize = 26.sp
                 )
             }
-            IconButton(
-                onClick = { showSearch.value = true },
-                modifier = Modifier.align(Alignment.CenterEnd)
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(id = R.drawable.outline_search_24),
-                    contentDescription = "Search",
-                    modifier = Modifier.size(32.dp),
-                    tint = Color.Unspecified
-                )
+                IconButton(onClick = { showSearch.value = true }) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(id = R.drawable.outline_search_24),
+                        contentDescription = "Search",
+                        modifier = Modifier.size(32.dp),
+                        tint = Color.Unspecified
+                    )
+                }
+                // Slot opcional para acciones en la cabecera (ej. menú de cuenta)
+                trailingAction()
             }
         }
     }
