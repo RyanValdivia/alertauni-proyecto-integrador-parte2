@@ -50,6 +50,9 @@ class LoginViewModel @Inject constructor(
     val googleAccountRequest: StateFlow<GoogleAccountRequest?> = _googleAccountRequest.asStateFlow()
     private val _rememberMe = MutableStateFlow(false)
     val rememberMe: StateFlow<Boolean> = _rememberMe.asStateFlow()
+    // Correo de la cuenta activa mostrado en la barra de sesión para facilitar pruebas
+    private val _activeEmail = MutableStateFlow("")
+    val activeEmail: StateFlow<String> = _activeEmail.asStateFlow()
 
     val userTypeMenu = mapOf(
         "PROFESSOR" to "Docente",
@@ -62,20 +65,35 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    // DEMO (rama demo/local-run): entra sin Google/Supabase con un rol fijo.
+    // Inicia sesión demo con la cuenta obligatoria correspondiente al rol (Docente o Estudiante)
     fun startDemoSession(userType: String) {
+        startDemoAccount(com.erns.alertauni.data.demo.TestAccountsCatalog.defaultForRole(userType))
+    }
+
+    // Inicia sesión demo con una cuenta específica guardando sus credenciales en Dispatchers.IO
+    fun startDemoAccount(account: com.erns.alertauni.data.demo.DemoAccount) {
         viewModelScope.launch {
-            dataStoreHelper.saveEmail(com.erns.alertauni.data.demo.DemoConfig.EMAIL)
-            if (userType == "PROFESSOR") {
-                dataStoreHelper.setFirstname("Rosa")
-                dataStoreHelper.setSurname("Quispe")
-            } else {
-                dataStoreHelper.setFirstname("Ana")
-                dataStoreHelper.setSurname("Torres")
+            withContext(Dispatchers.IO) {
+                dataStoreHelper.saveEmail(account.email)
+                dataStoreHelper.setFirstname(account.firstname)
+                dataStoreHelper.setSurname(account.surname)
+                dataStoreHelper.setUserType(account.userType)
             }
-            dataStoreHelper.setUserType(userType)
+            _activeEmail.value = account.email
             updateFCMToken()
             _authState.value = AuthState.Authenticated
+        }
+    }
+
+    // Cierra la sesión actual limpiando DataStore en Dispatchers.IO y reiniciando el estado de login
+    fun logout() {
+        _authState.value = AuthState.Unauthenticated
+        _activeEmail.value = ""
+        viewModelScope.launch(Dispatchers.IO) {
+            dataStoreHelper.clearUserType()
+            dataStoreHelper.clearEmail()
+            dataStoreHelper.clearUserUid()
+            dataStoreHelper.clearSessionToken()
         }
     }
 
@@ -118,6 +136,7 @@ class LoginViewModel @Inject constructor(
                 authRepository.signInSupaWithGoogle(googleIdToken).onSuccess {
                     val email = it.email ?: ""
                     dataStoreHelper.saveEmail(email)
+                    _activeEmail.value = email
                     dataStoreHelper.setFirstname(firstname)
                     dataStoreHelper.setSurname(surname)
                     authRepository.checkProfile().onSuccess { profile ->
