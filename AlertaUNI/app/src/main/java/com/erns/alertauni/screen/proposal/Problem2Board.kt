@@ -49,11 +49,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.erns.alertauni.common.PostOrdering
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,10 +83,7 @@ private val PRIVATE_COLOR = Color(0xFF6A1B9A)
 private val SORTS = listOf("recent" to "Más recientes", "oldest" to "Más antiguos")
 private val VISIBILITY = listOf("all" to "Todos", "public" to "Públicos", "private" to "Privados")
 
-private fun dateKey(s: String): Int {
-    val p = s.trim().split("/")
-    return if (p.size == 3) (p[2].toIntOrNull() ?: 0) * 10000 + (p[1].toIntOrNull() ?: 0) * 100 + (p[0].toIntOrNull() ?: 0) else 0
-}
+private fun dateKey(s: String): Long = PostOrdering.parseTimestampMillis(s)
 
 private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{Mn}+"), "").lowercase()
@@ -101,11 +99,11 @@ internal fun applyCriteria(
                 norm(it.courseCode).contains(q) || norm(it.courseName ?: "").contains(q)) &&
                 (course.isEmpty() || it.courseCode == course) &&
                 (vis == "all" || (vis == "private") == it.isPrivate) &&
-                (f == 0 || dateKey(it.date) >= f) && (t == 0 || dateKey(it.date) <= t)
+                (f == 0L || dateKey(it.date) >= f) && (t == 0L || dateKey(it.date) <= t)
     }.let { l ->
         when (sort) {
-            "oldest" -> l.sortedBy { dateKey(it.date) }
-            else -> l.sortedByDescending { dateKey(it.date) }
+            "oldest" -> PostOrdering.sortOldestFirst(l)
+            else -> PostOrdering.sortNewestFirst(l)
         }
     }
 }
@@ -131,10 +129,10 @@ fun Problem2Board(
 ) {
     val cfg = ProposalConfig
     // Criterios de busqueda/filtro en el ViewModel (MVVM): sobreviven a la navegacion a Comentarios
-    val query by vm.query.collectAsState()
-    val course by vm.course.collectAsState()
-    val vis by vm.vis.collectAsState()
-    val sort by vm.sort.collectAsState()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val course by vm.course.collectAsStateWithLifecycle()
+    val vis by vm.vis.collectAsStateWithLifecycle()
+    val sort by vm.sort.collectAsStateWithLifecycle()
     var showDrafts by remember { mutableStateOf(false) }
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }

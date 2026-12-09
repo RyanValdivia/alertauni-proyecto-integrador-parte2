@@ -2,22 +2,46 @@ package com.erns.alertauni.data.repository
 
 import com.erns.alertauni.common.AppEvent
 import com.erns.alertauni.common.AppEventManager
-import com.erns.alertauni.data.model.BackendError
+import com.erns.alertauni.common.PostAuthorization
+import com.erns.alertauni.common.PostOrdering
+import com.erns.alertauni.common.UserSessionContext
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.PostAddResponse
 import com.erns.alertauni.data.model.PostRequest
 import com.erns.alertauni.data.remote.PostDataSource
-import io.github.jan.supabase.exceptions.HttpRequestException
-import io.ktor.client.call.body
-import io.ktor.client.plugins.ClientRequestException
+import com.erns.alertauni.domain.manager.DataStoreHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
-import kotlin.collections.isNotEmpty
 
 class PostRepositoryImpl @Inject constructor(
-    private val postDataSource: PostDataSource
+    private val postDataSource: PostDataSource,
+    private val dataStore: DataStoreHelper
 ) : PostRepository {
+
+    @Volatile
+    private var cachedSessionKey: String? = null
+    @Volatile
+    private var cachedPosts: List<PostEntity>? = null
+
+    private suspend fun currentSession(): UserSessionContext {
+        val userId = dataStore.getUserUid()
+        val email = dataStore.getEmail()
+        val fullName = "${dataStore.getFirstname()} ${dataStore.getSurname()}".trim()
+        val userType = dataStore.getUserType().orEmpty()
+        return UserSessionContext(
+            userId = userId,
+            email = email,
+            fullName = fullName,
+            userType = userType
+        )
+    }
 
     override suspend fun sendPost(postRequest: PostRequest): Result<PostAddResponse> {
         return try {
@@ -31,9 +55,13 @@ class PostRepositoryImpl @Inject constructor(
 
     override suspend fun getPosts(): Result<List<PostEntity>> {
         return try {
+            val session = currentSession()
             val success = postDataSource.callPostsEndpoint()
-            if (success.data.isNotEmpty()) {
-                Result.success(success.data)
+            val authorized = PostOrdering.sortNewestFirst(
+                PostAuthorization.filterAuthorizedPosts(success.data, session)
+            )
+            if (authorized.isNotEmpty()) {
+                Result.success(authorized)
             } else {
                 Result.failure(Exception("No posts found"))
             }
@@ -68,5 +96,42 @@ class PostRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override fun observeNewAnnouncements(): Flow<PostEntity> =
+        postDataSource.observeNewPostsRealtime()
+            .filter { event ->
+                PostAuthorization.canViewPost(event.post, currentSession(), event.authorId)
+            }
+            .map { it.post }
+            .catch { /* Si Realtime no está disponible, se mantiene el estado actual sin crash */ }
+            .flowOn(Dispatchers.IO)
+
+    override suspend fun prefetchPosts(): Result<List<PostEntity>> {
+        clearSessionCache()
+        val session = currentSession()
+        if (!session.isAuthenticated) {
+            return Result.failure(IllegalStateException("Usuario no autenticado"))
+        }
+        return getPosts().onSuccess { posts ->
+            cachedSessionKey = session.sessionKey
+            cachedPosts = posts
+        }
+    }
+
+    override suspend fun consumePrefetchedPosts(): List<PostEntity>? {
+        val session = currentSession()
+        if (!session.isAuthenticated || cachedSessionKey != session.sessionKey) {
+            clearSessionCache()
+            return null
+        }
+        val posts = cachedPosts
+        clearSessionCache()
+        return posts
+    }
+
+    override fun clearSessionCache() {
+        cachedSessionKey = null
+        cachedPosts = null
     }
 }

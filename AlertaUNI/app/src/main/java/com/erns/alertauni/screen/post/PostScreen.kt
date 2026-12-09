@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
@@ -23,9 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.erns.alertauni.R
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.screen.common.SearchBoxComponent
@@ -63,22 +65,30 @@ fun PostScreen(
     val context = LocalContext.current
     val postViewModel: PostViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
-    val announcementState = postViewModel.announcements.collectAsState()
-    val pendingPosts = postViewModel.pending.collectAsState()
-    val catalogCourseState = postViewModel.catalogCourses.collectAsState()
+    val announcementState by postViewModel.announcements.collectAsStateWithLifecycle()
+    val pendingPosts by postViewModel.pending.collectAsStateWithLifecycle()
+    val catalogCourseState by postViewModel.catalogCourses.collectAsStateWithLifecycle()
     val showAddDialog = remember { mutableStateOf(false) }
     val searchQuery = remember { mutableStateOf("") }
-    val username = remember { mutableStateOf("") }
+    val username by postViewModel.username.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        postViewModel.username.collect {
-            username.value = it
+    // Carga inicial solo si la lista está vacía (evita recargar todo el muro al volver a la pantalla).
+    LaunchedEffect(postViewModel) {
+        postViewModel.loadPostsIfEmpty()
+    }
+
+    // Suscripción incremental ligada al ciclo de vida de la pantalla del muro:
+    // se activa al entrar y se libera limpiamente al salir.
+    DisposableEffect(postViewModel) {
+        postViewModel.startRealtimeUpdates()
+        onDispose {
+            postViewModel.stopRealtimeUpdates()
         }
     }
 
-    // Mejora (P2, act. 2): feedback de éxito/error al publicar; la lista ya
-    // se refresca sola porque PostViewModel.sendPost() llama getPost().
-    LaunchedEffect(Unit) {
+    // Feedback de éxito/error al publicar; la actualización de la lista ocurre
+    // de forma incremental sin volver a descargar todos los anuncios.
+    LaunchedEffect(postViewModel) {
         postViewModel.postState.collect { state ->
             when (state) {
                 is PostViewModel.PostState.Queued -> {
@@ -114,13 +124,12 @@ fun PostScreen(
 
     // --- Propuesta (Examen 2): formulario unico / FAB desplegable
     val contactVm: com.erns.alertauni.screen.contact.ContactViewModel = hiltViewModel()
-    val students = contactVm.students.collectAsState()
+    val students by contactVm.students.collectAsStateWithLifecycle()
     val variant = com.erns.alertauni.screen.proposal.ProposalConfig.variant
     val draftVm: DraftViewModel = hiltViewModel()
-    val drafts = draftVm.drafts.collectAsState()
+    val drafts by draftVm.drafts.collectAsStateWithLifecycle()
     val editingDraft = remember { mutableStateOf<com.erns.alertauni.data.model.DraftEntity?>(null) }
     val cForm = com.erns.alertauni.screen.proposal.ProposalConfig.cForm
-    LaunchedEffect(Unit) { postViewModel.refresh() }
     val publishToStudent: (com.erns.alertauni.data.model.CatalogCourseEntity, com.erns.alertauni.data.model.StudentEntity, String, String, String) -> Unit =
         { c, s, pr, t, ct ->
             showAddDialog.value = false
@@ -138,7 +147,7 @@ fun PostScreen(
         }
 
     val onClickFloatingActionButton: () -> Unit = {
-        if (catalogCourseState.value.isNotEmpty()) {
+        if (catalogCourseState.isNotEmpty()) {
             showAddDialog.value = true
         } else {
             scope.launch {
@@ -153,9 +162,9 @@ fun PostScreen(
 
     if ((showAddDialog.value && variant == "B") || (cForm != null && variant == "C")) {
         com.erns.alertauni.screen.proposal.NewAnnouncementSheet(
-            courses = catalogCourseState.value,
+            courses = catalogCourseState,
             loadStudents = { id -> contactVm.getStudentByCourse(com.erns.alertauni.data.model.CourseCatalogRequest(id)) },
-            students = students.value,
+            students = students,
             lockedAudience = if (variant == "C") cForm else null,
             draft = editingDraft.value,
             onSaveDraft = { draftVm.saveNow(it) },
@@ -169,36 +178,36 @@ fun PostScreen(
             onPublishCourse = publishToCourse,
             onPublishStudent = publishToStudent
         )
-    } else if (showAddDialog.value && variant == "A" && catalogCourseState.value.isNotEmpty()) {
+    } else if (showAddDialog.value && variant == "A" && catalogCourseState.isNotEmpty()) {
         AddPostDialog(
             onDismiss = { showAddDialog.value = false },
             onClickNewPost = onClickNewPost,
-            catalogCourses = catalogCourseState.value
+            catalogCourses = catalogCourseState
         )
     }
 
     if (com.erns.alertauni.screen.proposal.ProposalConfig.p2 != null) {
         com.erns.alertauni.screen.proposal.Problem2Board(
             variant = com.erns.alertauni.screen.proposal.ProposalConfig.p2!!,
-            username = username.value,
-            posts = announcementState.value,
-            courses = catalogCourseState.value,
+            username = username,
+            posts = announcementState,
+            courses = catalogCourseState,
             vm = postViewModel,
-            drafts = drafts.value,
+            drafts = drafts,
             onOpenDraft = { editingDraft.value = it; showAddDialog.value = true },
             onDeleteDraft = { draftVm.delete(it.id) },
             onClickComment = onClickComment,
-            pending = pendingPosts.value,
+            pending = pendingPosts,
             onRetryPending = { postViewModel.retryPending(it) },
             onDiscardPending = { postViewModel.discardPending(it) }
         )
         return
     }
     BoardLayout(
-        username.value,
+        username,
         "Anuncios",
         searchQuery = searchQuery,
-        notificacionesFiltradas = announcementState.value,
+        notificacionesFiltradas = announcementState,
         onClickComment
     )
 
@@ -231,14 +240,20 @@ fun AnnounceList(
     announcements: List<PostEntity>,
     onClickComment: (String) -> Unit
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(announcements.firstOrNull()?.id) {
+        if (announcements.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
     ) {
-        items(announcements) { announce ->
+        items(announcements, key = { it.id }) { announce ->
             MessageCard(announce, onClickComment)
         }
-
     }
 }
 

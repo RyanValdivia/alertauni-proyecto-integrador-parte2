@@ -19,7 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.erns.alertauni.screen.login.LoginViewModel.AuthState
 import com.erns.alertauni.screen.utils.AssetImageLoader
@@ -41,28 +42,29 @@ fun LoginScreen(
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val authState = viewModel.authState.collectAsState(initial = false)
-    val rememberMe = viewModel.rememberMe.collectAsState()
+    val authState by viewModel.authState.collectAsStateWithLifecycle()
+    val rememberMe by viewModel.rememberMe.collectAsStateWithLifecycle()
 
     val btnAutenticar: () -> Unit = {
         viewModel.startSessionWithGoogle(context)
     }
 
-    LaunchedEffect(authState.value) {
-        if (authState.value == AuthState.Authenticated) {
-            if (DataStoreHelper(context).getUserType().isNullOrEmpty()) {
+    LaunchedEffect(authState) {
+        if (authState == AuthState.Authenticated) {
+            val userType = DataStoreHelper(context).getUserType()
+            if (userType.isNullOrEmpty()) {
                 Toast.makeText(context, "No se encontro el tipo de usuario", Toast.LENGTH_SHORT)
                     .show()
             } else {
-                onLoginSuccess(DataStoreHelper(context).getUserType() ?: "")
+                onLoginSuccess(userType)
             }
-        } else if (authState.value == AuthState.IncompleteProfile) {
+        } else if (authState == AuthState.IncompleteProfile) {
             onIncompleteProfile()
         }
     }
 
     LoginLayout(
-        rememberMe = rememberMe.value,
+        rememberMe = rememberMe,
         onRememberMeChange = { viewModel.setRememberMe(it) },
         onDemoLogin = { viewModel.startDemoSession(it) },
         btnAutenticar = btnAutenticar

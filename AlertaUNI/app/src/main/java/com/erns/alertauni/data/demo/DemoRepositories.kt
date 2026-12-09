@@ -1,5 +1,8 @@
 package com.erns.alertauni.data.demo
 
+import com.erns.alertauni.common.PostAuthorization
+import com.erns.alertauni.common.PostOrdering
+import com.erns.alertauni.common.UserSessionContext
 import com.erns.alertauni.data.model.BackendError
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.CatalogCourseEntity
@@ -31,6 +34,11 @@ import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.data.repository.StudentRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import io.github.jan.supabase.gotrue.user.UserInfo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -142,6 +150,13 @@ class DemoStore @Inject constructor() {
     var nextPostId = 1000
     var nextCommentId = 4
 
+    private val _newPosts = MutableSharedFlow<PostEntity>(extraBufferCapacity = 32)
+    val newPosts: SharedFlow<PostEntity> = _newPosts.asSharedFlow()
+
+    fun emitNewPost(post: PostEntity) {
+        _newPosts.tryEmit(post)
+    }
+
     // Datos de prueba: cada anuncio con contador de comentarios tiene comentarios reales,
     // asi la pantalla de Comentarios coincide con el numero de la tarjeta.
     init {
@@ -198,18 +213,37 @@ class FakePostRepository @Inject constructor(
     private val store: DemoStore,
     private val dataStore: DataStoreHelper
 ) : PostRepository {
+
+    @Volatile
+    private var cachedSessionKey: String? = null
+    @Volatile
+    private var cachedPosts: List<PostEntity>? = null
+
+    private suspend fun currentSession(): UserSessionContext {
+        val userId = dataStore.getUserUid()
+        val email = dataStore.getEmail()
+        val fullName = "${dataStore.getFirstname()} ${dataStore.getSurname()}".trim()
+        val userType = dataStore.getUserType().orEmpty()
+        return UserSessionContext(
+            userId = userId,
+            email = email,
+            fullName = fullName,
+            userType = userType
+        )
+    }
+
     override suspend fun sendPost(postRequest: PostRequest): Result<PostAddResponse> {
         val course = store.courses.first { it.id == postRequest.course_catalog_id }
         val id = store.nextPostId++
-        store.posts.add(
-            0, PostEntity(
-                id = id, authorName = dataStore.getFirstname() + " " + dataStore.getSurname(),
-                authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
-                title = postRequest.title, content = postRequest.content,
-                allowComments = postRequest.allow_comments, countComments = 0,
-                isPrivate = postRequest.is_private, date = todayDate(), receiverPrivate = "", priority = postRequest.priority
-            )
+        val newPost = PostEntity(
+            id = id, authorName = dataStore.getFirstname() + " " + dataStore.getSurname(),
+            authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
+            title = postRequest.title, content = postRequest.content,
+            allowComments = postRequest.allow_comments, countComments = 0,
+            isPrivate = postRequest.is_private, date = todayDate(), receiverPrivate = "", priority = postRequest.priority
         )
+        store.posts.add(0, newPost)
+        store.emitNewPost(newPost)
         if (DemoConfig.dropNextResponse) {
             DemoConfig.dropNextResponse = false
             return Result.failure(java.io.IOException("Respuesta perdida (simulado): el servidor si guardo el anuncio"))
@@ -219,16 +253,50 @@ class FakePostRepository @Inject constructor(
 
     // Igual que PostRepositoryImpl: lista vacia => Failure("No posts found")
     override suspend fun getPosts(): Result<List<PostEntity>> {
-        // Los privados solo los ven el docente y el estudiante destinatario (como get_posts_fun en el servidor).
-        val isProfessor = dataStore.getUserType() == "PROFESSOR"
-        val me = dataStore.getFirstname() + " " + dataStore.getSurname()
-        val visible = store.posts.filter { !it.isPrivate || isProfessor || it.receiverPrivate == me }
-        return if (visible.isNotEmpty()) Result.success(visible.toList())
+        // Los privados solo los ven el docente autorizado y el estudiante destinatario (Punto 5).
+        val session = currentSession()
+        val visible = PostOrdering.sortNewestFirst(
+            PostAuthorization.filterAuthorizedPosts(store.posts, session)
+        )
+        return if (visible.isNotEmpty()) Result.success(visible)
         else Result.failure(Exception("No posts found"))
     }
 
     override suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>> =
         Result.success(store.courses)
+
+    override fun observeNewAnnouncements(): Flow<PostEntity> =
+        store.newPosts.filter { post ->
+            PostAuthorization.canViewPost(post, currentSession())
+        }
+
+    override suspend fun prefetchPosts(): Result<List<PostEntity>> {
+        clearSessionCache()
+        val session = currentSession()
+        if (!session.isAuthenticated) {
+            return Result.failure(IllegalStateException("Usuario no autenticado"))
+        }
+        return getPosts().onSuccess { posts ->
+            cachedSessionKey = session.sessionKey
+            cachedPosts = posts
+        }
+    }
+
+    override suspend fun consumePrefetchedPosts(): List<PostEntity>? {
+        val session = currentSession()
+        if (!session.isAuthenticated || cachedSessionKey != session.sessionKey) {
+            clearSessionCache()
+            return null
+        }
+        val posts = cachedPosts
+        clearSessionCache()
+        return posts
+    }
+
+    override fun clearSessionCache() {
+        cachedSessionKey = null
+        cachedPosts = null
+    }
 }
 
 class FakeCommentRepository @Inject constructor(
@@ -302,15 +370,18 @@ class FakeAnnounceRepository @Inject constructor(
 ) : AnnounceRepository {
     override suspend fun addPostPrivate(postPrivateRequest: PostPrivateRequest): Result<PostPrivateResponse> {
         val course = store.courses.first { it.id == postPrivateRequest.courseCatalogId }
-        store.posts.add(
-            0, PostEntity(
-                id = store.nextPostId++, authorName = dataStore.getFirstname() + " " + dataStore.getSurname(),
-                authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
-                title = postPrivateRequest.title, content = postPrivateRequest.content,
-                allowComments = postPrivateRequest.allowComments, countComments = 0,
-                isPrivate = true, date = todayDate(), receiverPrivate = store.students.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }?.let { "${it.firstname} ${it.surname}" } ?: postPrivateRequest.receiverPrivate, priority = postPrivateRequest.priority
-            )
+        val receiverName = store.students.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }
+            ?.let { "${it.firstname} ${it.surname}" }
+            ?: postPrivateRequest.receiverPrivate
+        val newPost = PostEntity(
+            id = store.nextPostId++, authorName = dataStore.getFirstname() + " " + dataStore.getSurname(),
+            authorType = 1, courseCode = course.courseCode, courseName = course.courseName,
+            title = postPrivateRequest.title, content = postPrivateRequest.content,
+            allowComments = postPrivateRequest.allowComments, countComments = 0,
+            isPrivate = true, date = todayDate(), receiverPrivate = receiverName, priority = postPrivateRequest.priority
         )
+        store.posts.add(0, newPost)
+        store.emitNewPost(newPost)
         if (DemoConfig.dropNextResponse) {
             DemoConfig.dropNextResponse = false
             return Result.failure(java.io.IOException("Respuesta perdida (simulado): el servidor si guardo el anuncio"))

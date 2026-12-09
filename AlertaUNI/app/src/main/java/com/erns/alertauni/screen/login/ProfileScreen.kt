@@ -17,7 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.erns.alertauni.data.model.GoogleAccountRequest
 
 
@@ -36,8 +37,8 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val viewModel: LoginViewModel = hiltViewModel()
-    val authState = viewModel.authState.collectAsState()
-    val googleAccountRequest = remember { mutableStateOf<GoogleAccountRequest?>(null) }
+    val authState by viewModel.authState.collectAsStateWithLifecycle()
+    val googleAccountRequest by viewModel.googleAccountRequest.collectAsStateWithLifecycle()
     val userTypeSelected = remember { mutableStateOf("") }
     val userTypeMenu = viewModel.userTypeMenu
 
@@ -47,9 +48,9 @@ fun ProfileScreen(
             userTypeSelected.value = userType
             viewModel.updateUserProfile(
                 GoogleAccountRequest(
-                    email = googleAccountRequest.value?.email ?: "",
-                    firstname = googleAccountRequest.value?.firstname ?: "",
-                    surname = googleAccountRequest.value?.surname ?: "",
+                    email = googleAccountRequest?.email ?: "",
+                    firstname = googleAccountRequest?.firstname ?: "",
+                    surname = googleAccountRequest?.surname ?: "",
                     user_type = userType
                 )
             )
@@ -59,25 +60,20 @@ fun ProfileScreen(
 
     }
 
-    LaunchedEffect(authState.value) {
-        if (authState.value == LoginViewModel.AuthState.CompleteProfile) {
+    LaunchedEffect(authState) {
+        if (authState == LoginViewModel.AuthState.CompleteProfile) {
             onCompleteProfile(userTypeSelected.value)
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.getUserInfo()
     }
 
-    LaunchedEffect(Unit) {
-        viewModel.googleAccountRequest.collect {
-            googleAccountRequest.value = it
-        }
-    }
-
-    if (googleAccountRequest.value != null) {
+    val currentRequest = googleAccountRequest
+    if (currentRequest != null) {
         AccountScreenLayoutPage2(
-            googleAccountRequest.value!!,
+            currentRequest,
             userTypeMenu,
             onClickCreateAccount
         )
