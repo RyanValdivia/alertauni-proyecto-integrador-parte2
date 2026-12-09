@@ -1,12 +1,14 @@
 package com.erns.alertauni.screen.proposal
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,20 +16,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,6 +44,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -57,8 +67,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.erns.alertauni.common.PostOrdering
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +93,11 @@ import com.erns.alertauni.ui.theme.MySelectedColor
 import com.erns.alertauni.ui.theme.MySurfaceColor
 
 private val PRIVATE_COLOR = Color(0xFF6A1B9A)
+private val PUBLIC_COLOR = Color(0xFF15803D)
+private val BOARD_BG_COLOR = Color(0xFFF4F6FA)
+private val ACCENT_BLUE = Color(0xFF1D4ED8)
+private val SOFT_BLUE_BG = Color(0xFFE3ECFF)
+private val SOFT_BORDER_COLOR = Color(0xFFD5DCE6)
 private val SORTS = listOf("recent" to "Más recientes", "oldest" to "Más antiguos")
 private val VISIBILITY = listOf("all" to "Todos", "public" to "Públicos", "private" to "Privados")
 
@@ -267,7 +285,6 @@ private fun AltA(
 }
 
 // ---------------------------------------------------------------- Alternativa B (elegida)
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AltB(
     username: String, list: List<PostEntity>, total: Int,
@@ -282,72 +299,272 @@ private fun AltB(
 ) {
     var courseMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var showFilterControls by remember { mutableStateOf(true) }
     val filtersActive = query.isNotBlank() || course.isNotEmpty() || vis != "all"
-    val chipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = MySelectedColor, selectedLabelColor = MyPrimaryColor, selectedTrailingIconColor = MyPrimaryColor
-    )
 
-    Column(Modifier.fillMaxSize().background(MySecondaryColor)) {
-        // Cabecera compacta
-        Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Anuncios", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onDrafts) {
-                Text("Borradores ($draftCount)", color = Color.White, fontWeight = FontWeight.SemiBold)
-            }
+    Column(Modifier.fillMaxSize().background(BOARD_BG_COLOR)) {
+        // Cabecera compacta (mantiene exactamente MyPrimaryColor)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MyPrimaryColor)
+                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Anuncios",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                modifier = Modifier.weight(1f)
+            )
             // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
             accountMenu()
         }
-        Column(Modifier.background(MySurfaceColor).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = query, onValueChange = onQuery, singleLine = true,
-                placeholder = { Text("Buscar anuncios") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, "Borrar búsqueda") } },
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Barra de búsqueda estilo tarjeta blanca redondeada
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, SOFT_BORDER_COLOR),
+                shadowElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(1f)) {
-                    FilterChip(
-                        selected = course.isNotEmpty(), onClick = { courseMenu = true }, colors = chipColors,
-                        label = { Text(if (course.isEmpty()) "Curso: Todos" else courseLabel(course), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                        modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = Color(0xFF64748B),
+                        modifier = Modifier.size(20.dp)
                     )
-                    DropdownMenu(expanded = courseMenu, onDismissRequest = { courseMenu = false }) {
-                        DropdownMenuItem(text = { Text("Todos los cursos") }, onClick = { onCourse(""); courseMenu = false })
-                        courseOptions.forEach { (code, name) ->
-                            DropdownMenuItem(text = { Text("$code · $name") }, onClick = { onCourse(code); courseMenu = false })
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "Buscar anuncios...",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 15.sp
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQuery,
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color(0xFF0F172A), fontSize = 15.sp),
+                            cursorBrush = SolidColor(ACCENT_BLUE),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Borrar búsqueda",
+                            tint = Color(0xFF64748B),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { onQuery("") }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = "Mostrar u ocultar filtros",
+                        tint = if (filtersActive) ACCENT_BLUE else Color(0xFF64748B),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { showFilterControls = !showFilterControls }
+                    )
+                }
+            }
+
+            if (showFilterControls) {
+                // Fila de selectores: Curso y Orden
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        Surface(
+                            onClick = { courseMenu = true },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (course.isNotEmpty()) SOFT_BLUE_BG else Color.White,
+                            border = BorderStroke(
+                                1.dp,
+                                if (course.isNotEmpty()) ACCENT_BLUE.copy(alpha = 0.4f) else SOFT_BORDER_COLOR
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (course.isEmpty()) "Curso: Todos" else courseLabel(course),
+                                    color = if (course.isNotEmpty()) ACCENT_BLUE else Color(0xFF1E293B),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (course.isNotEmpty()) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = if (course.isNotEmpty()) ACCENT_BLUE else Color(0xFF475569),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(expanded = courseMenu, onDismissRequest = { courseMenu = false }) {
+                            DropdownMenuItem(text = { Text("Todos los cursos") }, onClick = { onCourse(""); courseMenu = false })
+                            courseOptions.forEach { (code, name) ->
+                                DropdownMenuItem(text = { Text("$code · $name") }, onClick = { onCourse(code); courseMenu = false })
+                            }
+                        }
+                    }
+
+                    Box {
+                        Surface(
+                            onClick = { sortMenu = true },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (sort != "recent") SOFT_BLUE_BG else Color.White,
+                            border = BorderStroke(
+                                1.dp,
+                                if (sort != "recent") ACCENT_BLUE.copy(alpha = 0.4f) else SOFT_BORDER_COLOR
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    SORTS.first { it.first == sort }.second,
+                                    color = if (sort != "recent") ACCENT_BLUE else Color(0xFF1E293B),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (sort != "recent") FontWeight.SemiBold else FontWeight.Medium
+                                )
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = if (sort != "recent") ACCENT_BLUE else Color(0xFF475569),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            SORTS.forEach { (k, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { onSort(k); sortMenu = false }) }
                         }
                     }
                 }
-                Box {
-                    FilterChip(
-                        selected = sort != "recent", onClick = { sortMenu = true }, colors = chipColors,
-                        label = { Text(SORTS.first { it.first == sort }.second) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) }
-                    )
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        SORTS.forEach { (k, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { onSort(k); sortMenu = false }) }
+
+                // Selector segmentado tipo cápsula (Todos | Públicos | Privados)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, SOFT_BORDER_COLOR),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp)
+                    ) {
+                        VISIBILITY.forEach { (k, l) ->
+                            val selected = vis == k
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (selected) SOFT_BLUE_BG else Color.Transparent)
+                                    .clickable { onVis(k) }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = ACCENT_BLUE,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(
+                                    l,
+                                    color = if (selected) ACCENT_BLUE else Color(0xFF1E293B),
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                VISIBILITY.forEachIndexed { i, (k, l) ->
-                    SegmentedButton(
-                        selected = vis == k, onClick = { onVis(k) },
-                        shape = SegmentedButtonDefaults.itemShape(i, VISIBILITY.size),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = MySelectedColor, activeContentColor = MyPrimaryColor)
-                    ) { Text(l) }
+        }
+
+        // Fila de conteo de anuncios y botón píldora de Borradores
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (filtersActive) "${list.size} de $total anuncios" else "$total anuncios",
+                color = Color(0xFF475569),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            if (filtersActive) {
+                TextButton(
+                    onClick = onClear,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text("Limpiar filtros", fontSize = 13.sp, color = ACCENT_BLUE)
+                }
+            }
+            Surface(
+                onClick = onDrafts,
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        tint = ACCENT_BLUE,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Borradores ($draftCount)",
+                        color = ACCENT_BLUE,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (filtersActive) "${list.size} de $total anuncios" else "$total anuncios",
-                color = MyMutedForegroundColor, fontSize = 14.sp, modifier = Modifier.weight(1f)
-            )
-            if (filtersActive) TextButton(onClick = onClear) { Text("Limpiar filtros") }
-        }
+        Spacer(Modifier.height(6.dp))
         PendingSection(pending, courseOf, onRetryPending, onDiscardPending)
         if (list.isEmpty()) {
             Column(
@@ -376,30 +593,97 @@ private fun AltB(
 @Composable
 private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp).clickable { onDetail(post) },
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        colors = CardDefaults.cardColors(containerColor = MySurfaceColor)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .clickable { onDetail(post) },
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(0.8.dp, MyBorderColor),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CodeChip(post.courseCode)
                 VisibilityBadge(post.isPrivate)
                 PriorityPill(post.priority)
                 Spacer(Modifier.weight(1f))
                 Text(post.date, color = MyMutedForegroundColor, fontSize = 13.sp)
             }
-            Text(post.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                post.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0F172A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             if (post.isPrivate && !post.receiverPrivate.isNullOrBlank()) {
-                Text("Para: ${post.receiverPrivate}", color = PRIVATE_COLOR, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    "Para: ${post.receiverPrivate}",
+                    color = PRIVATE_COLOR,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
             }
-            Text(post.content, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color(0xFF334155))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(MyBorderColor))
+            Text(
+                post.content,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = Color(0xFF334155)
+            )
+            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onDetail(post) }) { Text("Ver detalle", fontWeight = FontWeight.Bold) }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onDetail(post) }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Ver detalle",
+                        color = ACCENT_BLUE,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = ACCENT_BLUE,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = { onComments(post) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
-                    Icon(painterResource(R.drawable.outline_chat_bubble_outline_24), null, modifier = Modifier.size(18.dp))
-                    Text("${post.countComments} Comentarios", modifier = Modifier.padding(start = 6.dp))
+                Surface(
+                    onClick = { onComments(post) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFF1F5F9)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.outline_chat_bubble_outline_24),
+                            contentDescription = null,
+                            tint = Color(0xFF475569),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "${post.countComments} Comentarios",
+                            color = Color(0xFF1E293B),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
         }
@@ -599,25 +883,52 @@ private fun AdaptiveCard(post: PostEntity, onClickComment: (String) -> Unit) {
 
 @Composable
 private fun CodeChip(code: String) {
-    Text(code, color = MyMutedForegroundColor, fontSize = 13.sp,
-        modifier = Modifier.background(MyMutedColor, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
+    Text(
+        code,
+        color = Color(0xFF475569),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .background(Color(0xFFF1F5F9), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    )
 }
 
 @Composable
 private fun VisibilityBadge(isPrivate: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (isPrivate) Icons.Default.Lock else Icons.Outlined.Person, null,
-            tint = if (isPrivate) PRIVATE_COLOR else MyMutedForegroundColor, modifier = Modifier.size(16.dp))
-        Text(if (isPrivate) "Privado" else "Público", fontSize = 13.sp,
-            color = if (isPrivate) PRIVATE_COLOR else MyMutedForegroundColor,
-            fontWeight = if (isPrivate) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 3.dp))
+        Icon(
+            if (isPrivate) Icons.Default.Lock else Icons.Outlined.Public,
+            contentDescription = null,
+            tint = if (isPrivate) PRIVATE_COLOR else PUBLIC_COLOR,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            if (isPrivate) "Privado" else "Público",
+            fontSize = 13.sp,
+            color = if (isPrivate) PRIVATE_COLOR else PUBLIC_COLOR,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 4.dp)
+        )
     }
 }
 
 @Composable
 private fun PriorityPill(priority: String) {
-    Text(priorityLabel(priority).uppercase(), color = priorityColor(priority), fontWeight = FontWeight.Bold, fontSize = 11.sp,
-        modifier = Modifier.background(priorityColor(priority).copy(alpha = 0.15f), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+    val (fg, bg) = when (priority) {
+        "high" -> Color(0xFFB91C1C) to Color(0xFFFEE2E2)
+        "low" -> Color(0xFF15803D) to Color(0xFFDCFCE7)
+        else -> Color(0xFFB45309) to Color(0xFFFEF3C7)
+    }
+    Text(
+        priorityLabel(priority).uppercase(),
+        color = fg,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
 }
 
 private val PENDING_COLOR = Color(0xFF1D4ED8)

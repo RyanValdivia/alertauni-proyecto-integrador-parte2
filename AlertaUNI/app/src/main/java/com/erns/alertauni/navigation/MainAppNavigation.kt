@@ -17,6 +17,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -31,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -212,6 +214,8 @@ fun MainMenuScreen(
             ) {
                 FloatingActionButton(
                     shape = CircleShape,
+                    containerColor = Color(0xFF1D6CE0),
+                    contentColor = Color.White,
                     onClick = fabAction.value
                 ) {
                     Icon(
@@ -222,7 +226,7 @@ fun MainMenuScreen(
             }
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = Color.White) {
                 val currentDestination =
                     navController.currentBackStackEntryAsState().value?.destination
                 items.forEach { screen ->
@@ -236,7 +240,14 @@ fun MainMenuScreen(
                             }
                         },
                         icon = { Icon(screen.icon, contentDescription = screen.label) },
-                        label = { Text(screen.label) }
+                        label = { Text(screen.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF1D4ED8),
+                            selectedTextColor = Color(0xFF1D4ED8),
+                            indicatorColor = Color(0xFFE3ECFF),
+                            unselectedIconColor = Color(0xFF64748B),
+                            unselectedTextColor = Color(0xFF64748B)
+                        )
                     )
                 }
             }
