@@ -10,6 +10,7 @@ import com.erns.alertauni.data.model.StudentEnrollment
 import com.erns.alertauni.data.model.StudentEntity
 import com.erns.alertauni.data.repository.AnnounceRepository
 import com.erns.alertauni.data.repository.ContactRepository
+import com.erns.alertauni.data.repository.OutboxRepository
 import com.erns.alertauni.data.repository.StudentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,8 @@ import javax.inject.Inject
 class ContactViewModel @Inject constructor(
     private val contactRepository: ContactRepository,
     private val studentRepository: StudentRepository,
-    private val announceRepository: AnnounceRepository
+    private val announceRepository: AnnounceRepository,
+    private val outbox: OutboxRepository
 ) : ViewModel() {
     private val TAG = "ContactViewModel"
     private val _students = MutableStateFlow<List<StudentEntity>>(emptyList())
@@ -59,13 +61,15 @@ class ContactViewModel @Inject constructor(
         }
     }
 
+    /** Mensaje privado a un estudiante: pasa por el buzon de salida (guardado local + envio con reintento). */
     fun addPostPrivate(postPrivateRequest: PostPrivateRequest) {
         viewModelScope.launch {
-            announceRepository.addPostPrivate(postPrivateRequest).onSuccess {
-                Log.d(TAG, "Success: ${it.toString()}")
-            }.onFailure {
-                Log.d(TAG, "Failure: ${it.toString()}")
-            }
+            val name = _students.value.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }
+                ?.let { "${it.firstname} ${it.surname}" }.orEmpty()
+            outbox.enqueuePrivate(
+                postPrivateRequest.courseCatalogId, postPrivateRequest.receiverPrivate, name,
+                postPrivateRequest.title, postPrivateRequest.content, postPrivateRequest.priority
+            )
         }
     }
 }

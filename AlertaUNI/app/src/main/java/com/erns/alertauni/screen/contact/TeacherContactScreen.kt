@@ -88,6 +88,7 @@ fun TeacherContactScreen(
         }
     val catalogVm: com.erns.alertauni.screen.post.PostViewModel = hiltViewModel()
     val catalog = catalogVm.catalogCourses.collectAsState()
+    val draftVm: com.erns.alertauni.screen.post.DraftViewModel = hiltViewModel()
 
     val onClickAddComment: (StudentEntity) -> Unit = {
         studentSelected.value = it
@@ -102,8 +103,12 @@ fun TeacherContactScreen(
             students = students.value,
             initialCourseId = courseSelected.value,
             initialStudent = studentSelected.value,
+            onSaveDraft = { draftVm.saveNow(it) },
+            onFlushDraft = { draftVm.save(it) },
+            onDeleteDraft = { draftVm.delete(it) },
             onDismiss = { showAddDialog.value = false },
-            onPublishCourse = { _, _, _, _ -> showAddDialog.value = false },
+            // Antes este caso cerraba el formulario sin enviar nada (anuncio perdido).
+            onPublishCourse = { c, pr, t, ct -> showAddDialog.value = false; catalogVm.sendPost(c.id, t, ct, pr) },
             onPublishStudent = { c, s, pr, t, ct -> onClickNewPost(s.student_id, t, ct, pr) }
         )
     } else if (showAddDialog.value) {

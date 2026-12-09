@@ -1,0 +1,56 @@
+erDiagram
+    drafts {
+        long id PK
+        text ownerKey
+        text courseId
+        text audience
+        text studentId
+        text studentFirstname
+        text studentSurname
+        text priority
+        text title
+        text content
+        long updatedAt
+    }
+    pending_posts {
+        text clientId PK
+        text ownerKey
+        text courseId
+        text audience
+        text receiverId
+        text receiverName
+        text priority
+        text title
+        text content
+        text status
+        int attempts
+        long serverPostId
+        text lastError
+        long createdAt
+        long updatedAt
+        long sentAt
+    }
+    notificaciones {
+        int id PK
+        text titulo
+        text cursoId
+        text mensaje
+        text fecha
+        bool leida
+        long remoteId UK
+    }
+    course_catalog_REMOTA {
+        text course_catalog_id PK
+    }
+    student_REMOTA {
+        uuid student_id PK
+    }
+    post_REMOTA {
+        int8 post_id PK
+    }
+
+    course_catalog_REMOTA ||..o{ drafts : "courseId (logica)"
+    course_catalog_REMOTA ||..o{ pending_posts : "courseId (logica)"
+    student_REMOTA |o..o{ pending_posts : "receiverId (logica)"
+    post_REMOTA |o..o| pending_posts : "serverPostId al pasar a SENT"
+    student_REMOTA |o..o{ drafts : "studentId (logica)"

@@ -64,6 +64,7 @@ fun PostScreen(
     val postViewModel: PostViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     val announcementState = postViewModel.announcements.collectAsState()
+    val pendingPosts = postViewModel.pending.collectAsState()
     val catalogCourseState = postViewModel.catalogCourses.collectAsState()
     val showAddDialog = remember { mutableStateOf(false) }
     val searchQuery = remember { mutableStateOf("") }
@@ -125,10 +126,8 @@ fun PostScreen(
             showAddDialog.value = false
             com.erns.alertauni.screen.proposal.ProposalConfig.cForm = null
             editingDraft.value?.let { draftVm.delete(it.id) }; editingDraft.value = null
-            contactVm.addPostPrivate(
-                com.erns.alertauni.data.model.PostPrivateRequest(c.id, t, ct, s.student_id, true, pr)
-            )
-            scope.launch { kotlinx.coroutines.delay(400); postViewModel.refresh() }
+            // Privado: mismo buzon de salida que el publico (guardado local + envio con reintento)
+            postViewModel.sendPrivatePost(c.id, s.student_id, "${s.firstname} ${s.surname}", t, ct, pr)
         }
     val publishToCourse: (com.erns.alertauni.data.model.CatalogCourseEntity, String, String, String) -> Unit =
         { c, pr, t, ct ->
@@ -159,7 +158,9 @@ fun PostScreen(
             students = students.value,
             lockedAudience = if (variant == "C") cForm else null,
             draft = editingDraft.value,
-            onSaveDraft = { draftVm.save(it) },
+            onSaveDraft = { draftVm.saveNow(it) },
+            onFlushDraft = { draftVm.save(it) },
+            onDeleteDraft = { draftVm.delete(it) },
             onDismiss = {
                 editingDraft.value = null
                 showAddDialog.value = false
@@ -186,7 +187,10 @@ fun PostScreen(
             drafts = drafts.value,
             onOpenDraft = { editingDraft.value = it; showAddDialog.value = true },
             onDeleteDraft = { draftVm.delete(it.id) },
-            onClickComment = onClickComment
+            onClickComment = onClickComment,
+            pending = pendingPosts.value,
+            onRetryPending = { postViewModel.retryPending(it) },
+            onDiscardPending = { postViewModel.discardPending(it) }
         )
         return
     }

@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
+        com.erns.alertauni.data.demo.DemoConfig.dropNextResponse = intent.getBooleanExtra("drop_response", false)
         com.erns.alertauni.screen.proposal.ProposalConfig.variant = intent.getStringExtra("alt") ?: "B"
         com.erns.alertauni.screen.proposal.ProposalConfig.apply {
             p2 = intent.getStringExtra("p2") ?: "B"

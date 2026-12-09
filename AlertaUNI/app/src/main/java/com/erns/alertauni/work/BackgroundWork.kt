@@ -10,7 +10,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Punto unico para programar el trabajo en segundo plano de AlertaUNI. */
@@ -43,21 +42,21 @@ object BackgroundWork {
             .enqueueUniqueWork(UNIQUE_SYNC_NOW, ExistingWorkPolicy.REPLACE, request)
     }
 
-    /** Op. 3: publicacion garantizada de un anuncio (cola persistente, con red, backoff). Devuelve el id del trabajo. */
-    fun publishPost(
-        context: Context,
-        courseCatalogId: String,
-        title: String,
-        content: String,
-        priority: String
-    ): UUID {
-        val request = OneTimeWorkRequestBuilder<PublishPostWorker>()
+    /**
+     * Parte 3 (3.3): envio garantizado de UN anuncio pendiente. El nombre unico por clientId evita
+     * que el mismo anuncio tenga dos trabajos a la vez (KEEP); [replace] solo para el reintento manual.
+     */
+    fun sendPending(context: Context, clientId: String, replace: Boolean = false) {
+        val request = OneTimeWorkRequestBuilder<SendPendingPostWorker>()
             .setConstraints(needsNetwork)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
-            .setInputData(PublishPostWorker.inputFor(courseCatalogId, title, content, priority))
+            .setInputData(workDataOf(SendPendingPostWorker.KEY_CLIENT_ID to clientId))
             .build()
-        WorkManager.getInstance(context).enqueue(request)
-        return request.id
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "send-pending-$clientId",
+            if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            request
+        )
     }
 
     /** Op. 4: registro garantizado del token (con reintento y backoff exponencial). */

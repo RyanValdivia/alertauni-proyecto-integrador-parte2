@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.erns.alertauni.R
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.DraftEntity
+import com.erns.alertauni.data.model.PendingPostEntity
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.screen.common.UserInitialCircle
 import com.erns.alertauni.ui.theme.MyBorderColor
@@ -123,7 +124,10 @@ fun Problem2Board(
     drafts: List<DraftEntity>,
     onOpenDraft: (DraftEntity) -> Unit,
     onDeleteDraft: (DraftEntity) -> Unit,
-    onClickComment: (String) -> Unit
+    onClickComment: (String) -> Unit,
+    pending: List<PendingPostEntity> = emptyList(),
+    onRetryPending: (String) -> Unit = {},
+    onDiscardPending: (String) -> Unit = {}
 ) {
     val cfg = ProposalConfig
     // Criterios de busqueda/filtro en el ViewModel (MVVM): sobreviven a la navegacion a Comentarios
@@ -172,7 +176,10 @@ fun Problem2Board(
             username, filtered, posts.size, query, course, vis, sort, courseOptions, courseLabel,
             onQuery = setQuery, onCourse = setCourse, onVis = setVis, onSort = setSort,
             onClear = clearAll, draftCount = drafts.size, onDrafts = { showDrafts = true },
-            onDetail = { detailId = it.id }, onComments = { onClickComment(it.id.toString()) }
+            onDetail = { detailId = it.id }, onComments = { onClickComment(it.id.toString()) },
+            pending = pending,
+            courseOf = { id -> courses.firstOrNull { it.id == id }?.let { "${it.courseCode} · ${it.courseName}" } ?: "" },
+            onRetryPending = onRetryPending, onDiscardPending = onDiscardPending
         )
         else -> if (adv == 1) {
             AdvancedForm(
@@ -248,7 +255,9 @@ private fun AltB(
     courseOptions: List<Pair<String, String>>, courseLabel: (String) -> String,
     onQuery: (String) -> Unit, onCourse: (String) -> Unit, onVis: (String) -> Unit, onSort: (String) -> Unit,
     onClear: () -> Unit, draftCount: Int, onDrafts: () -> Unit,
-    onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit
+    onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit,
+    pending: List<PendingPostEntity> = emptyList(), courseOf: (String) -> String = { "" },
+    onRetryPending: (String) -> Unit = {}, onDiscardPending: (String) -> Unit = {}
 ) {
     var courseMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -316,6 +325,7 @@ private fun AltB(
             )
             if (filtersActive) TextButton(onClick = onClear) { Text("Limpiar filtros") }
         }
+        PendingSection(pending, courseOf, onRetryPending, onDiscardPending)
         if (list.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().padding(24.dp),
@@ -585,6 +595,61 @@ private fun VisibilityBadge(isPrivate: Boolean) {
 private fun PriorityPill(priority: String) {
     Text(priorityLabel(priority).uppercase(), color = priorityColor(priority), fontWeight = FontWeight.Bold, fontSize = 11.sp,
         modifier = Modifier.background(priorityColor(priority).copy(alpha = 0.15f), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+}
+
+private val PENDING_COLOR = Color(0xFF1D4ED8)
+private val FAILED_COLOR = Color(0xFFB91C1C)
+
+/**
+ * Anuncios que el docente ya envio pero el servidor aun no confirmo. Se distinguen de los borradores
+ * (texto sin enviar): aqui el envio sigue en curso o esperando red, y se reintenta solo.
+ */
+@Composable
+private fun PendingSection(
+    pending: List<PendingPostEntity>, courseOf: (String) -> String,
+    onRetry: (String) -> Unit, onDiscard: (String) -> Unit
+) {
+    if (pending.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Pendientes de envío (${pending.size})", fontWeight = FontWeight.Bold, color = PENDING_COLOR, fontSize = 14.sp)
+        pending.take(3).forEach { p ->
+            val failed = p.status == PendingPostEntity.STATUS_FAILED
+            val color = if (failed) FAILED_COLOR else PENDING_COLOR
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MySurfaceColor),
+                border = androidx.compose.foundation.BorderStroke(1.dp, color),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val label = when (p.status) {
+                            PendingPostEntity.STATUS_SENDING -> "ENVIANDO…"
+                            PendingPostEntity.STATUS_FAILED -> "ERROR AL ENVIAR"
+                            else -> "PENDIENTE DE ENVÍO"
+                        }
+                        Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                            modifier = Modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+                        Text(p.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            courseOf(p.courseId) + if (p.isPrivate) " · Privado para: ${p.receiverName}" else " · Público",
+                            color = MyMutedForegroundColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            when {
+                                failed -> "No se pudo enviar tras ${p.attempts} intentos. Revisa la conexión y reintenta."
+                                p.attempts > 0 -> "Se reintentará automáticamente (intento ${p.attempts})"
+                                else -> "Se enviará automáticamente cuando haya conexión"
+                            },
+                            color = MyMutedForegroundColor, fontSize = 12.sp
+                        )
+                    }
+                    if (failed) TextButton(onClick = { onRetry(p.clientId) }) { Text("Reintentar") }
+                    IconButton(onClick = { onDiscard(p.clientId) }) { Icon(Icons.Default.Close, "Descartar envío pendiente") }
+                }
+            }
+        }
+        if (pending.size > 3) Text("y ${pending.size - 3} más…", color = MyMutedForegroundColor, fontSize = 12.sp)
+    }
 }
 
 @Composable

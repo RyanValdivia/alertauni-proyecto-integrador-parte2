@@ -24,7 +24,8 @@ class DraftRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(): Flow<List<DraftEntity>> = flow { emit(owner()) }.flatMapLatest { dao.observe(it) }
 
-    suspend fun save(draft: DraftEntity) { dao.upsert(draft.copy(ownerKey = owner(), updatedAt = System.currentTimeMillis())) }
+    suspend fun save(draft: DraftEntity): Long =
+        dao.upsert(draft.copy(ownerKey = owner(), updatedAt = System.currentTimeMillis()))
 
     suspend fun delete(id: Long) = dao.delete(id, owner())
 }

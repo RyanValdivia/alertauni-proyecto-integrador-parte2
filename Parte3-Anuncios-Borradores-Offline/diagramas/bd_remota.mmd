@@ -1,0 +1,90 @@
+erDiagram
+    professor {
+        uuid professor_id PK
+        timestamptz created_at
+        text firstname
+        text surname1
+        text surname2
+        text email
+    }
+    student {
+        uuid student_id PK
+        timestamptz created_at
+        text firstname
+        text surname1
+        text surname2
+        text email
+        text codigo
+        text token_msg
+    }
+    course {
+        text course_id PK
+        timestamptz created_at
+        text name
+        text code
+    }
+    course_catalog {
+        text course_catalog_id PK
+        uuid professor_id FK
+        text course_id FK
+        text semester
+        group_type group_type
+        course_type course_type
+        text class_code
+        bool class_code_enable
+        int2 status
+    }
+    student_enrollment {
+        uuid student_id PK,FK
+        text course_catalog_id PK,FK
+        timestamptz created_at
+    }
+    post {
+        int8 post_id PK
+        timestamptz created_at
+        uuid author_id
+        int2 author_type
+        text author_name
+        text email
+        text course_catalog_id
+        text title
+        text content
+        bool allow_comments
+        bool is_private
+        uuid receiver_private
+        int8 post_id_ref
+        timestamp trigger_timestamp
+    }
+    comment {
+        int8 comment_id PK
+        int8 post_id FK
+        timestamptz created_at
+        uuid author_id
+        int2 author_type
+        text author_name
+        text email
+        text content
+        bool is_private
+        int8 comment_id_ref
+        int2 review_status
+    }
+    user_profile {
+        uuid user_profile_id PK
+        timestamptz created_at
+        text firstname
+        text surname
+        text email
+        int2 user_type
+        int2 status
+        bool is_full_profile
+        text short_name
+    }
+
+    professor ||--o{ course_catalog : "dicta (professor_id)"
+    course ||--o{ course_catalog : "es seccion de (course_id)"
+    student ||--o{ student_enrollment : "se inscribe"
+    course_catalog ||--o{ student_enrollment : "tiene inscritos"
+    post ||--o{ comment : "tiene comentarios (post_id)"
+    course_catalog ||..o{ post : "anuncios del curso (logica)"
+    user_profile ||..o{ post : "autor (logica)"
+    student |o..o{ post : "destinatario privado (logica)"

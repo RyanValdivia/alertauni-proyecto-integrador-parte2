@@ -1,23 +1,22 @@
 package com.erns.alertauni.screen.post
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
+import com.erns.alertauni.data.model.PendingPostEntity
 import com.erns.alertauni.data.model.PostRequest
+import com.erns.alertauni.data.repository.OutboxRepository
 import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
-import com.erns.alertauni.work.BackgroundWork
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,7 +24,7 @@ import javax.inject.Inject
 class PostViewModel @Inject constructor(
     private val repository: PostRepository,
     private val dataStoreHelper: DataStoreHelper,
-    @ApplicationContext private val appContext: Context
+    private val outbox: OutboxRepository
 ) : ViewModel() {
     private val TAG = "PostViewModel"
 
@@ -64,11 +63,38 @@ class PostViewModel @Inject constructor(
     private val _username = MutableStateFlow("")
     val username: StateFlow<String> = _username
 
+    // Anuncios que el docente ya envio pero el servidor aun no confirmo (distintos de los borradores).
+    val pending: StateFlow<List<PendingPostEntity>> = outbox.observe()
+        .map { list -> list.filter { it.status != PendingPostEntity.STATUS_SENT } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     init {
         loadUserInfo()
         getCourseCatalog()
         getPost()
+        observeConfirmedPosts()
     }
+
+    /**
+     * Cuando el Worker (aunque corra en segundo plano) confirma un envio, la fila pasa a SENT:
+     * se refresca el muro y se avisa. No hace falta descargar nada mientras no cambie el estado.
+     */
+    private fun observeConfirmedPosts() {
+        viewModelScope.launch {
+            var known: Set<String>? = null
+            outbox.observe().collect { list ->
+                val sent = list.filter { it.status == PendingPostEntity.STATUS_SENT }.map { it.clientId }.toSet()
+                if (known != null && (sent - known!!).isNotEmpty()) {
+                    _postState.value = PostState.Saved
+                    getPost()
+                }
+                known = sent
+            }
+        }
+    }
+
+    fun retryPending(clientId: String) = viewModelScope.launch { outbox.retry(clientId) }
+    fun discardPending(clientId: String) = viewModelScope.launch { outbox.discard(clientId) }
 
     private fun loadUserInfo() {
         viewModelScope.launch {
@@ -97,26 +123,31 @@ class PostViewModel @Inject constructor(
 
     }
 
+    /** Anuncio publico: se guarda en el buzon de salida y WorkManager lo envia cuando haya red. */
     fun sendPost(
         courseCatalogId: String,
         titlePost: String,
         contentPost: String,
         priority: String = "medium"
     ) {
-        // Op. 3: la publicacion la hace WorkManager (cola persistente con reintento y red).
-        val workId = BackgroundWork.publishPost(
-            appContext, courseCatalogId, titlePost, contentPost, priority
-        )
-        _postState.value = PostState.Queued
         viewModelScope.launch {
-            val info = WorkManager.getInstance(appContext).getWorkInfoByIdFlow(workId)
-                .first { it != null && it.state.isFinished }
-            if (info?.state == WorkInfo.State.SUCCEEDED) {
-                _postState.value = PostState.Saved
-                getPost()
-            } else {
-                _postState.value = PostState.UnSaved
-            }
+            outbox.enqueuePublic(courseCatalogId, titlePost, contentPost, priority)
+            _postState.value = PostState.Queued
+        }
+    }
+
+    /** Anuncio privado (a un estudiante): mismo buzon de salida que el publico. */
+    fun sendPrivatePost(
+        courseCatalogId: String,
+        receiverId: String,
+        receiverName: String,
+        titlePost: String,
+        contentPost: String,
+        priority: String = "medium"
+    ) {
+        viewModelScope.launch {
+            outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority)
+            _postState.value = PostState.Queued
         }
     }
 

@@ -16,6 +16,10 @@ class DraftViewModel @Inject constructor(private val repository: DraftRepository
     val drafts: StateFlow<List<DraftEntity>> =
         repository.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Guardado automatico: devuelve el id del borrador para seguir actualizando la misma fila. */
+    suspend fun saveNow(draft: DraftEntity): Long = repository.save(draft)
+
+    /** Guardado al salir de la pantalla: usa el scope del ViewModel, que no muere con el formulario. */
     fun save(draft: DraftEntity) = viewModelScope.launch { repository.save(draft) }
     fun delete(id: Long) = viewModelScope.launch { repository.delete(id) }
 }

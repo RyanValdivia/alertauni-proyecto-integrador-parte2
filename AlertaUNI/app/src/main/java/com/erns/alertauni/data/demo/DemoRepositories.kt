@@ -43,6 +43,13 @@ object DemoConfig {
     const val ENABLED = true
     const val EMAIL = "demo@alertauni.test"
     const val CODE_TO_FIND = "ABC123"
+
+    /**
+     * Solo demo: el siguiente envio de anuncio se guarda en el "servidor" pero la app recibe un error,
+     * como cuando se pierde la respuesta. Sirve para comprobar que el reintento no duplica el anuncio.
+     * Se activa al abrir la app:  --ez drop_response true
+     */
+    @Volatile var dropNextResponse = false
 }
 
 /** Almacen unico compartido por todos los repositorios falsos. */
@@ -203,13 +210,22 @@ class FakePostRepository @Inject constructor(
                 isPrivate = postRequest.is_private, date = todayDate(), receiverPrivate = "", priority = postRequest.priority
             )
         )
+        if (DemoConfig.dropNextResponse) {
+            DemoConfig.dropNextResponse = false
+            return Result.failure(java.io.IOException("Respuesta perdida (simulado): el servidor si guardo el anuncio"))
+        }
         return Result.success(PostAddResponse(id, "2026-09-28"))
     }
 
     // Igual que PostRepositoryImpl: lista vacia => Failure("No posts found")
-    override suspend fun getPosts(): Result<List<PostEntity>> =
-        if (store.posts.isNotEmpty()) Result.success(store.posts.toList())
+    override suspend fun getPosts(): Result<List<PostEntity>> {
+        // Los privados solo los ven el docente y el estudiante destinatario (como get_posts_fun en el servidor).
+        val isProfessor = dataStore.getUserType() == "PROFESSOR"
+        val me = dataStore.getFirstname() + " " + dataStore.getSurname()
+        val visible = store.posts.filter { !it.isPrivate || isProfessor || it.receiverPrivate == me }
+        return if (visible.isNotEmpty()) Result.success(visible.toList())
         else Result.failure(Exception("No posts found"))
+    }
 
     override suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>> =
         Result.success(store.courses)
@@ -295,6 +311,10 @@ class FakeAnnounceRepository @Inject constructor(
                 isPrivate = true, date = todayDate(), receiverPrivate = store.students.firstOrNull { it.student_id == postPrivateRequest.receiverPrivate }?.let { "${it.firstname} ${it.surname}" } ?: postPrivateRequest.receiverPrivate, priority = postPrivateRequest.priority
             )
         )
+        if (DemoConfig.dropNextResponse) {
+            DemoConfig.dropNextResponse = false
+            return Result.failure(java.io.IOException("Respuesta perdida (simulado): el servidor si guardo el anuncio"))
+        }
         return Result.success(PostPrivateResponse("2026-09-28"))
     }
 

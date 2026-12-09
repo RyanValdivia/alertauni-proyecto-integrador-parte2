@@ -32,6 +32,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,11 +44,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.StudentEntity
 import com.erns.alertauni.ui.theme.MyPrimaryColor
 
 enum class Audience { COURSE, STUDENT }
+
+private const val AUTOSAVE_DELAY_MS = 700L
 
 val PRIORITIES = listOf("high" to "Alta", "medium" to "Media", "low" to "Baja")
 
@@ -94,7 +99,11 @@ fun NewAnnouncementSheet(
     initialCourseId: String? = null,
     initialStudent: StudentEntity? = null,
     draft: com.erns.alertauni.data.model.DraftEntity? = null,
-    onSaveDraft: (com.erns.alertauni.data.model.DraftEntity) -> Unit = {},
+    /** Autoguardado (suspende hasta guardar y devuelve el id del borrador). */
+    onSaveDraft: suspend (com.erns.alertauni.data.model.DraftEntity) -> Long = { 0L },
+    /** Guardado al abandonar el formulario (no puede suspender: el formulario ya se esta cerrando). */
+    onFlushDraft: (com.erns.alertauni.data.model.DraftEntity) -> Unit = {},
+    onDeleteDraft: (Long) -> Unit = {},
     onDismiss: () -> Unit,
     onPublishCourse: (CatalogCourseEntity, String, String, String) -> Unit,
     onPublishStudent: (CatalogCourseEntity, StudentEntity, String, String, String) -> Unit
@@ -116,6 +125,39 @@ fun NewAnnouncementSheet(
 
     val valid = course != null && title.isNotBlank() && content.isNotBlank() &&
             (audience == Audience.COURSE || student != null)
+
+    // --- Parte 3, 3.2: borrador automatico. El borrador es el texto que el docente aun NO envio.
+    var draftId by remember { mutableStateOf(draft?.id ?: 0L) }
+    var published by remember { mutableStateOf(false) }
+    var autosaveLabel by remember { mutableStateOf("") }
+    fun snapshot() = listOf(course?.id, audience, student?.student_id, priority, title, content).joinToString("|")
+    var lastSaved by remember { mutableStateOf(if (draft != null) snapshot() else "") }
+    fun currentDraft(): com.erns.alertauni.data.model.DraftEntity? =
+        if (course == null || (title.isBlank() && content.isBlank())) null
+        else com.erns.alertauni.data.model.DraftEntity(
+            id = draftId, ownerKey = "", courseId = course!!.id,
+            audience = if (audience == Audience.STUDENT) "STUDENT" else "COURSE",
+            studentId = student?.student_id, studentFirstname = student?.firstname,
+            studentSurname = student?.surname, priority = priority, title = title, content = content
+        )
+
+    // Debounce: LaunchedEffect se reinicia con cada cambio, asi solo guarda cuando el docente deja de escribir.
+    LaunchedEffect(course, audience, student, priority, title, content) {
+        if (published) return@LaunchedEffect
+        val d = currentDraft() ?: return@LaunchedEffect
+        if (snapshot() == lastSaved) return@LaunchedEffect
+        autosaveLabel = "Guardando borrador…"
+        delay(AUTOSAVE_DELAY_MS)
+        draftId = onSaveDraft(d)
+        lastSaved = snapshot()
+        autosaveLabel = "Borrador guardado automáticamente"
+    }
+    // Al salir (cerrar, deslizar o cambiar de pantalla) se guarda lo ultimo que se escribio.
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!published && snapshot() != lastSaved) currentDraft()?.let(onFlushDraft)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -228,28 +270,18 @@ fun NewAnnouncementSheet(
                 }
             }
 
-            val canDraft = course != null && (title.isNotBlank() || content.isNotBlank())
-            OutlinedButton(
-                enabled = canDraft,
-                onClick = {
-                    onSaveDraft(
-                        com.erns.alertauni.data.model.DraftEntity(
-                            id = draft?.id ?: 0, ownerKey = "", courseId = course!!.id,
-                            audience = if (audience == Audience.STUDENT) "STUDENT" else "COURSE",
-                            studentId = student?.student_id, studentFirstname = student?.firstname,
-                            studentSurname = student?.surname, priority = priority, title = title, content = content
-                        )
-                    )
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Guardar como borrador") }
+            if (autosaveLabel.isNotEmpty()) {
+                Text(autosaveLabel, color = Color(0xFF64748B), fontSize = 13.sp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancelar") }
                 Button(
                     enabled = valid,
                     onClick = {
                         val c = course!!
+                        // Ya no es borrador: pasa al buzon de salida (anuncio pendiente de envio).
+                        published = true
+                        if (draftId > 0) onDeleteDraft(draftId)
                         if (audience == Audience.COURSE) onPublishCourse(c, priority, title, content)
                         else onPublishStudent(c, student!!, priority, title, content)
                     },
