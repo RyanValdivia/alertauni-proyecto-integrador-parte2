@@ -84,6 +84,8 @@ fun MainAppNavigation(navController: NavHostController = rememberNavController()
 fun MainMenuScreen(userType: String) {
     val items = mutableListOf<RouteMainMenu>()
     val fabAction = remember { mutableStateOf<() -> Unit>({}) }
+    // Filtro de curso pendiente al navegar desde Mis Cursos hacia el muro de anuncios
+    val pendingCourseFilter = remember { mutableStateOf<String?>(null) }
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val currentBackStackEntry = navController.currentBackStackEntryAsState()
@@ -141,7 +143,8 @@ fun MainMenuScreen(userType: String) {
                     }
                 }
             } else if (!ProposalConfig.hideFab && (currentDestination == RouteScreen.Posts.route ||
-                currentDestination == RouteMainMenu.Courses.route)
+                // Solo el estudiante puede abrir la matrícula de cursos desde el FAB
+                (currentDestination == RouteMainMenu.Courses.route && userType == "STUDENT"))
             ) {
                 FloatingActionButton(
                     shape = CircleShape,
@@ -186,7 +189,10 @@ fun MainMenuScreen(userType: String) {
                         navController.navigate(RouteScreen.Comment.route + "/$postId")
                     },
                     snackbarHostState = snackbarHostState,
-                    onFabActionReady = { fabAction.value = it }
+                    onFabActionReady = { fabAction.value = it },
+                    // Aplica el curso seleccionado desde la lista de cursos si existe
+                    initialCourseFilter = pendingCourseFilter.value,
+                    onCourseFilterApplied = { pendingCourseFilter.value = null }
                 )
             }
             composable(
@@ -203,7 +209,16 @@ fun MainMenuScreen(userType: String) {
             composable(RouteMainMenu.Courses.route) {
                 StudentCourseScreen(
                     snackbarHostState = snackbarHostState,
-                    onFabActionReady = { fabAction.value = it }
+                    onFabActionReady = { fabAction.value = it },
+                    // Navega al muro prefiltrando los anuncios del curso elegido
+                    onViewCourseAnnouncements = { courseCode ->
+                        pendingCourseFilter.value = courseCode
+                        navController.navigate(RouteMainMenu.Posts.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
 

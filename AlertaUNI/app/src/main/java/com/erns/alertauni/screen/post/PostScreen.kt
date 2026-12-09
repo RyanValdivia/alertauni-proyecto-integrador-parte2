@@ -58,7 +58,9 @@ fun PostScreen(
     modifier: Modifier = Modifier,
     onClickComment: (String) -> Unit,
     snackbarHostState: SnackbarHostState,
-    onFabActionReady: (() -> Unit) -> Unit
+    onFabActionReady: (() -> Unit) -> Unit,
+    initialCourseFilter: String? = null,
+    onCourseFilterApplied: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val postViewModel: PostViewModel = hiltViewModel()
@@ -69,6 +71,14 @@ fun PostScreen(
     val showAddDialog = remember { mutableStateOf(false) }
     val searchQuery = remember { mutableStateOf("") }
     val username = remember { mutableStateOf("") }
+
+    // Aplica filtro de curso recibido desde Mis Cursos y limpia el estado temporal
+    LaunchedEffect(initialCourseFilter) {
+        if (!initialCourseFilter.isNullOrBlank()) {
+            postViewModel.setCourse(initialCourseFilter)
+            onCourseFilterApplied()
+        }
+    }
 
     LaunchedEffect(Unit) {
         postViewModel.username.collect {

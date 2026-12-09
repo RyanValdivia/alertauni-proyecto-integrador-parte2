@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,8 +56,11 @@ fun AddCourseDialog(
     // Controla la visibilidad del diálogo de escáner QR
     val showQrScanner = remember { mutableStateOf(false) }
 
-    // true cuando el ViewModel informa que el código no fue encontrado
-    val isError = courseState is CourseViewModel.CourseState.CourseNotFound
+    // Flags derivados para distinguir curso no encontrado, error de matrícula y carga
+    val isNotFound = courseState is CourseViewModel.CourseState.CourseNotFound
+    val isEnrollError = courseState is CourseViewModel.CourseState.UnSaved
+    val isLoading = courseState is CourseViewModel.CourseState.Loading
+    val isError = isNotFound || isEnrollError
 
     // Si el usuario abre el escáner QR mostramos QrScannerDialog
     if (showQrScanner.value) {
@@ -110,12 +114,21 @@ fun AddCourseDialog(
                     isError = isError,
                     // Mensaje de error visible bajo el campo cuando el código no existe
                     supportingText = {
-                        if (isError) {
-                            Text(
-                                text = "Código no encontrado. Verifica e intenta de nuevo.",
-                                color = MaterialTheme.colorScheme.error,
-                                fontSize = 12.sp
-                            )
+                        when {
+                            isNotFound -> {
+                                Text(
+                                    text = "Código no encontrado. Verifica e intenta de nuevo.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            isEnrollError -> {
+                                Text(
+                                    text = "No se pudo completar el registro. Intenta de nuevo.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
@@ -126,7 +139,10 @@ fun AddCourseDialog(
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // Botón QR — abre el escáner de cámara
-                            IconButton(onClick = { showQrScanner.value = true }) {
+                            IconButton(
+                                enabled = !isLoading,
+                                onClick = { showQrScanner.value = true }
+                            ) {
                                 Icon(
                                     Icons.Default.QrCodeScanner,
                                     contentDescription = "Escanear QR",
@@ -134,12 +150,14 @@ fun AddCourseDialog(
                                 )
                             }
                             // Botón de búsqueda manual
-                            IconButton(onClick = {
-                                if (inputText.value.isNotBlank()) {
-                                    onClickFindCourse(inputText.value.trim())
-                                    inputText.value = ""
+                            IconButton(
+                                enabled = !isLoading,
+                                onClick = {
+                                    if (inputText.value.isNotBlank()) {
+                                        onClickFindCourse(inputText.value.trim())
+                                    }
                                 }
-                            }) {
+                            ) {
                                 Icon(
                                     Icons.Default.Search,
                                     contentDescription = "Buscar curso",
@@ -149,6 +167,13 @@ fun AddCourseDialog(
                         }
                     }
                 )
+                // Muestra indicador lineal mientras se busca o registra el curso
+                if (isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MyPrimaryColor
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // ── Datos del curso encontrado ────────────────────────────────
@@ -209,6 +234,8 @@ fun AddCourseDialog(
                 }
 
                 Button(
+                    // Evita registrar si no hay curso encontrado o hay una operación en curso
+                    enabled = studentEnrollment != null && !isLoading,
                     onClick = {
                         if (studentEnrollment != null) {
                             onClickCourseEnroll(
