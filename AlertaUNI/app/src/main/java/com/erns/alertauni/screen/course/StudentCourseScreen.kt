@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -36,15 +35,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,13 +60,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.erns.alertauni.data.model.StudentEnrollment
+import com.erns.alertauni.screen.common.AppSectionHeader
+import com.erns.alertauni.screen.common.HeaderAction
 import com.erns.alertauni.ui.theme.MyBackgroundColor
 import com.erns.alertauni.ui.theme.MyForegroundColor
 import com.erns.alertauni.ui.theme.MyMutedColor
 import com.erns.alertauni.ui.theme.MyMutedForegroundColor
 import com.erns.alertauni.ui.theme.MyPrimaryColor
 import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
-import com.erns.alertauni.ui.theme.MySecondaryColor
 import com.erns.alertauni.ui.theme.MySurfaceColor
 
 
@@ -304,78 +301,30 @@ private fun CoursesHeader(
     onRefresh: () -> Unit,
     accountMenu: @Composable () -> Unit = {}
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(96.dp)
-            .background(MyPrimaryColor)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        if (searchOpen) {
-            TextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Buscar por código, curso o docente...") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.CenterStart),
-                shape = RoundedCornerShape(10.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MySurfaceColor,
-                    unfocusedContainerColor = MySurfaceColor,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                trailingIcon = {
-                    IconButton(onClick = {
-                        if (searchQuery.isNotEmpty()) onSearchQueryChange("") else onCloseSearch()
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = "Cerrar búsqueda")
-                    }
-                }
+    AppSectionHeader(
+        title = title,
+        username = username,
+        searchOpen = searchOpen,
+        searchQuery = searchQuery,
+        searchPlaceholder = "Buscar por código, curso o docente...",
+        onSearchQueryChange = onSearchQueryChange,
+        onCloseSearch = onCloseSearch,
+        actions = {
+            HeaderAction(
+                icon = Icons.Default.Refresh,
+                contentDescription = "Actualizar cursos",
+                onClick = onRefresh,
+                enabled = !isLoading
             )
-        } else {
-            Column(modifier = Modifier.align(Alignment.CenterStart)) {
-                Text(
-                    text = username,
-                    color = MySecondaryColor,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = title,
-                    color = MyPrimaryForegroundColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp
-                )
-            }
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onRefresh, enabled = !isLoading) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Actualizar cursos",
-                        tint = MyPrimaryForegroundColor
-                    )
-                }
-                IconButton(onClick = onOpenSearch) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Buscar cursos",
-                        tint = MyPrimaryForegroundColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
-                accountMenu()
-            }
+            HeaderAction(
+                icon = Icons.Default.Search,
+                contentDescription = "Buscar cursos",
+                onClick = onOpenSearch
+            )
+            // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
+            accountMenu()
         }
-    }
+    )
 }
 
 // Cuerpo principal con conteo, chips por tipo, estados vacíos y lista LazyColumn

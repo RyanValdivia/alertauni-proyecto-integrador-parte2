@@ -82,6 +82,8 @@ import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.DraftEntity
 import com.erns.alertauni.data.model.PendingPostEntity
 import com.erns.alertauni.data.model.PostEntity
+import com.erns.alertauni.screen.common.AppSectionHeader
+import com.erns.alertauni.screen.common.HeaderAction
 import com.erns.alertauni.screen.common.UserInitialCircle
 import com.erns.alertauni.ui.theme.MyBorderColor
 import com.erns.alertauni.ui.theme.MyMutedColor
@@ -250,28 +252,25 @@ private fun AltA(
     onQuery: (String) -> Unit, onOpen: (Boolean) -> Unit, onClickComment: (String) -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(MySecondaryColor)) {
-        Box(Modifier.fillMaxWidth().height(100.dp).background(MyPrimaryColor).padding(10.dp)) {
-            if (open) {
-                TextField(
-                    value = query, onValueChange = onQuery,
-                    placeholder = { Text("Buscar...") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart),
-                    trailingIcon = {
-                        IconButton(onClick = { if (query.isNotEmpty()) onQuery("") else onOpen(false) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Borrar búsqueda")
-                        }
-                    }
+        AppSectionHeader(
+            title = "Anuncios",
+            username = username,
+            searchOpen = open,
+            searchQuery = query,
+            searchPlaceholder = "Buscar...",
+            onSearchQueryChange = onQuery,
+            onCloseSearch = {
+                onQuery("")
+                onOpen(false)
+            },
+            actions = {
+                HeaderAction(
+                    icon = Icons.Default.Search,
+                    contentDescription = "Buscar",
+                    onClick = { onOpen(true) }
                 )
-            } else {
-                Column(Modifier.align(Alignment.CenterStart)) {
-                    Text(username, color = MySecondaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Anuncios", color = MyPrimaryForegroundColor, fontWeight = FontWeight.Bold, fontSize = 26.sp)
-                }
-                IconButton(onClick = { onOpen(true) }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Default.Search, "Buscar", tint = Color.White, modifier = Modifier.size(32.dp))
-                }
             }
-        }
+        )
         if (query.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${list.size} resultado(s) para “$query”", color = MyPrimaryColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -303,24 +302,15 @@ private fun AltB(
     val filtersActive = query.isNotBlank() || course.isNotEmpty() || vis != "all"
 
     Column(Modifier.fillMaxSize().background(BOARD_BG_COLOR)) {
-        // Cabecera compacta (mantiene exactamente MyPrimaryColor)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(MyPrimaryColor)
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Anuncios",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                modifier = Modifier.weight(1f)
-            )
-            // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
-            accountMenu()
-        }
+        // Cabecera unificada con el resto de secciones
+        AppSectionHeader(
+            title = "Anuncios",
+            username = username,
+            actions = {
+                // Menú discreto de cuenta/cerrar sesión integrado en la cabecera
+                accountMenu()
+            }
+        )
 
         Column(
             Modifier
@@ -831,16 +821,11 @@ private fun AdvancedResults(
 // ---------------------------------------------------------------- Componentes comunes
 @Composable
 private fun PrimaryHeader(username: String, title: String, action: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(100.dp).background(MyPrimaryColor).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(username, color = MySecondaryColor, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(title, color = MyPrimaryForegroundColor, fontWeight = FontWeight.Bold, fontSize = 26.sp)
-        }
-        action()
-    }
+    AppSectionHeader(
+        title = title,
+        username = username,
+        actions = { action() }
+    )
 }
 
 @Composable

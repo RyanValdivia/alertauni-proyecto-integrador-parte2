@@ -77,7 +77,6 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .navigationBarsPadding()
-                        .padding(top = 24.dp)
                 ) { _ ->
                     // Única instancia de MainAppNavigation conectada al deep link de notificaciones
                     MainAppNavigation(
