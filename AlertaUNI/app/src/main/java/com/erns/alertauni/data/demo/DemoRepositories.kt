@@ -182,7 +182,7 @@ class DemoStore @Inject constructor() {
     )
 
     init {
-        posts.addAll(generatedPosts())
+        // posts.addAll(generatedPosts())
     }
 
     val comments = mutableMapOf(

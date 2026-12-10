@@ -10,10 +10,15 @@ import com.erns.alertauni.data.model.CommentRequest
 import com.erns.alertauni.data.repository.CommentRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -41,6 +46,8 @@ class PostCommentViewModel @Inject constructor(
     private val _username = MutableStateFlow("")
     val username: StateFlow<String> = _username
 
+    private var realtimeJob: Job? = null
+
     init {
         loadUserInfo()
         getComments(_postId.toInt())
@@ -54,35 +61,46 @@ class PostCommentViewModel @Inject constructor(
 
     private fun getComments(postId: Int) {
         viewModelScope.launch {
+            _commentState.value = CommentState.Loading
             val commentDto = CommentDto(post_id = postId)
 
-            repository.getComments(commentDto).onSuccess { comments ->
+            val result = withContext(Dispatchers.IO) {
+                repository.getComments(commentDto)
+            }
+            result.onSuccess { comments ->
                 _comments.value = comments
+                _commentState.value = CommentState.Saved
             }.onFailure {
                 Log.d("CommentViewModel", "Error loading comments: ${it.message}")
+                _commentState.value = CommentState.UnSaved
             }
         }
     }
 
     fun sendComment(comment: String, isPrivate: Boolean = false) {
-        Log.d("CommentViewModel", "Sending comment: $comment for postId: ${_postId}")
+        val trimmedComment = comment.trim()
+        if (trimmedComment.isEmpty()) return
+
+        Log.d("CommentViewModel", "Sending comment: $trimmedComment for postId: ${_postId}")
 
         val commentRequest = CommentRequest(
             post_id = _postId,
-            content = comment,
+            content = trimmedComment,
             is_private = isPrivate
         )
 
         viewModelScope.launch {
-            //_commentState.value = ResourceState.Loading
-            repository.sendComment(commentRequest).onSuccess { result ->
-                if (result) {
+            val result = withContext(Dispatchers.IO) {
+                repository.sendComment(commentRequest)
+            }
+            result.onSuccess { success ->
+                if (success) {
                     _commentState.value = CommentState.Saved
                     val commentEntity = CommentEntity(
                         id = 0, // El ID se asignará en el backend
                         postId = _postId.toInt(),
                         authorName = "Tú",
-                        content = comment,
+                        content = trimmedComment,
                         email = "", // No es necesario para comentarios locales
                         isMine = true,
                         publishedDate = "Ahora"
@@ -96,8 +114,48 @@ class PostCommentViewModel @Inject constructor(
                 }
             }.onFailure {
                 Log.d(TAG, it.message.toString())
+                _commentState.value = CommentState.UnSaved
             }
         }
+    }
 
+    /**
+     * Inicia la observación en tiempo real de nuevos comentarios para el anuncio actual.
+     * Incorpora únicamente los comentarios nuevos en la parte inferior sin recargar toda la lista.
+     */
+    fun startObservingComments() {
+        if (realtimeJob?.isActive == true) return
+        val postIdInt = _postId.toIntOrNull() ?: return
+
+        realtimeJob = viewModelScope.launch {
+            while (isActive) {
+                delay(4000L)
+                val result = withContext(Dispatchers.IO) {
+                    repository.getComments(CommentDto(post_id = postIdInt))
+                }
+                result.onSuccess { remoteComments ->
+                    _comments.update { currentList ->
+                        val existingIds = currentList.mapNotNull { if (it.id > 0) it.id else null }.toSet()
+                        val newComments = remoteComments.filter { remote ->
+                            remote.id > 0 && remote.id !in existingIds
+                        }
+                        if (newComments.isEmpty()) currentList else currentList + newComments
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Libera los recursos asociados a la suscripción de comentarios en tiempo real.
+     */
+    fun stopObservingComments() {
+        realtimeJob?.cancel()
+        realtimeJob = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopObservingComments()
     }
 }

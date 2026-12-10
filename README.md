@@ -1,62 +1,93 @@
-# Proyecto Integrador – Parte 2: Implementación y validación del Muro de Anuncios
+# AlertaUNI — Proyecto Integrador (Parte 3)
 
-Implementación en Jetpack Compose (MVVM) del diseño propuesto en el Examen 2 (Alternativa B del Problema 1 y Alternativa B del Problema 2), sobre la aplicación AlertaUNI entregada por el docente. Código en [`/AlertaUNI`](../AlertaUNI) (rama `proy02-implementacion`).
+Aplicación móvil Android desarrollada en **Kotlin** y **Jetpack Compose** bajo la arquitectura **MVVM** con inyección de dependencias mediante **Hilt**, orientada a la gestión y comunicación académica entre docentes y estudiantes mediante anuncios, comentarios en tiempo real, almacenamiento local y notificaciones push.
 
-> Informe con comparativas antes/después y el código de cada cambio: [`informe/INFORME_PROYECTO_2.md`](informe/INFORME_PROYECTO_2.md)
+---
 
-## Qué se implementó
+## 1. Requisitos e Instalación
 
-| Tarea | Implementación | Archivos principales |
-|---|---|---|
-| **1. Interfaz** | Muro compacto con buscador siempre visible, filtros por curso y tipo (Todos/Públicos/Privados), orden (Más recientes / Más antiguos), tarjetas con vista previa y acciones separadas **Ver detalle** y **Comentarios**; pantalla de detalle; formulario único «Nuevo anuncio» (`ModalBottomSheet`) con selector de audiencia | `screen/proposal/Problem2Board.kt`, `screen/proposal/NewAnnouncementSheet.kt`, `screen/post/PostScreen.kt` |
-| **2A. Anuncios privados** | Curso → «Un estudiante» → selector con búsqueda → título/contenido/prioridad → resumen «Se enviará solo a: …». El anuncio queda asociado al destinatario y se muestra en el muro como *Privado* con «Para: nombre». También desde Contactos | `NewAnnouncementSheet.kt`, `ContactViewModel.addPostPrivate` |
-| **2B. Búsqueda** | Coincidencias parciales en título/contenido (también curso), sin distinguir mayúsculas ni tildes; se actualiza al escribir; mensaje «No se encontraron anuncios» + «Limpiar filtros»; la **X** borra el texto y «Limpiar filtros» vuelve a la lista completa. Los criterios viven en `PostViewModel` (`query`, `course`, `vis`, `sort`) | `PostViewModel.kt`, `applyCriteria()` |
-| **3. Borradores (Room)** | «Guardar como borrador» en el formulario; pantalla **Borradores (n)** (tarjetas con etiqueta ámbar *BORRADOR*, separadas del muro); tocar un borrador lo reabre para continuar editando; se eliminan al publicarse o con la X. Persisten tras cerrar la app y **pertenecen a la cuenta** (`ownerKey = correo|rol`), por lo que otra cuenta no los ve | `data/model/DraftEntity.kt`, `data/local/DraftDao.kt`, `data/local/AppDatabase.kt` (v3), `data/repository/DraftRepository.kt`, `screen/post/DraftViewModel.kt` |
-| **4A. Datos de prueba** | 43 anuncios (7 base + 36 generados): públicos/privados, prioridad alta/media/baja, fechas de agosto a octubre, títulos y contenidos cortos, medios y largos | `data/demo/DemoRepositories.kt` |
+### Requisitos previos
+- **Android Studio** (Ladybug o superior recomendado).
+- **JDK 17** configurado en el entorno de compilación.
+- **Android SDK** con `local.properties` apuntando a la ruta local del SDK (`sdk.dir=...`).
+- Archivo de configuración de Firebase (`google-services.json`) en `AlertaUNI/app/` para el funcionamiento de Firebase Cloud Messaging (FCM).
 
-Arquitectura: Compose (UI) → ViewModels Hilt (`PostViewModel`, `DraftViewModel`, `ContactViewModel`) → repositorios (`PostRepository`, `DraftRepository`) → Room / backend. Se conservaron las funcionalidades existentes (login, cursos, contactos, comentarios, notificaciones).
+### Pasos de instalación y ejecución
+1. Clonar el repositorio y abrir la carpeta `AlertaUNI` en Android Studio (o ejecutar desde la terminal).
+2. Verificar que exista el archivo `AlertaUNI/local.properties` con la ruta del SDK de Android.
+3. Compilar el APK de depuración desde la raíz del módulo Android:
+   ```bash
+   cd AlertaUNI
+   gradlew.bat :app:assembleDebug
+   ```
+4. Instalar en un emulador o dispositivo físico con Android:
+   ```bash
+   gradlew.bat :app:installDebug
+   ```
 
-## Real vs. simulado
+---
 
-| Elemento | Estado |
+## 2. Cuentas de Prueba
+
+Para validar las funcionalidades de ambos roles, la aplicación contempla las siguientes cuentas de prueba:
+
+| Rol | Correo electrónico |
 |---|---|
-| Borradores, búsqueda, filtros, orden, detalle | **Reales** (Room y estado en ViewModel) |
-| Publicar anuncio / enviar privado, lista de anuncios, comentarios, estudiantes | **Simulados**: en esta rama los repositorios de red se reemplazan por repositorios en memoria (`DemoRepositories.kt`, modo demo ya presente en `main`) porque no hay credenciales de Supabase. Los datos se reinician al reiniciar la app |
-| Prioridad | Se añadió el campo `priority` al modelo y al formulario, pero las funciones del servidor no se modificaron para guardarlo; solo se persiste en el modo demo |
-| Hora de publicación | El modelo solo trae fecha (`dd/MM/yyyy`) |
-| Archivado | No implementado |
+| **Docente** | `esuarezlo@unsa.edu.pe` |
+| **Estudiante** | `esuarezlo@gmail.com` |
 
-## Capturas (emulador Android, Pixel 36)
+---
 
-| Muro con 43 anuncios | Búsqueda «examen» | Filtro Privados |
-|---|---|---|
-| ![](capturas/01_muro.png) | ![](capturas/02_busqueda.png) | ![](capturas/14_filtro_privados.png) |
+## 3. Funcionalidades Implementadas
 
-| Sin resultados | Formulario privado a un estudiante | Anuncio privado publicado («Para: …») |
-|---|---|---|
-| ![](capturas/13_sin_resultados.png) | ![](capturas/06_form_privado.png) | ![](capturas/11_publicado_privado.png) |
+### 3.1. Interfaz del Docente
+- **Creación de anuncios públicos y privados:** Formulario unificado con selección de audiencia (curso completo o estudiante específico), título, contenido y prioridad.
+- **Muro de anuncios:** Visualización ordenada cronológicamente (los más recientes primero), búsqueda por texto y filtros por curso y visibilidad.
+- **Borradores locales:** Guardado automático en base de datos local (Room) de anuncios no enviados, permitiendo recuperarlos al reabrir la aplicación sin publicarlos automáticamente.
+- **Envío sin conexión (Offline):** Al presionar Enviar sin conexión a Internet, el anuncio se almacena como pendiente de envío y se reintenta automáticamente mediante `WorkManager` al restablecerse la conectividad, evitando duplicados.
+- **Consulta y publicación de comentarios:** Acceso a los comentarios de cada anuncio, con validación de contenido y visualización de estado de carga.
 
-| Borrador guardado | Borrador tras cerrar y reabrir la app | Borrador reabierto para editar | Otra cuenta (Estudiante): sin borradores |
-|---|---|---|---|
-| ![](capturas/08_borradores.png) | ![](capturas/09_borrador_persiste.png) | ![](capturas/10_borrador_reabierto.png) | ![](capturas/12_otra_cuenta.png) |
+### 3.2. Interfaz del Estudiante
+- **Muro de anuncios:** Visualización de anuncios públicos y privados autorizados para el estudiante, con actualización automática al recibir nuevos anuncios.
+- **Consulta y publicación de comentarios:** Visualización y envío de comentarios en los anuncios a los que tiene acceso.
+- **Cursos registrados:** Visualización de la lista de cursos en los que el estudiante se encuentra matriculado.
 
-### Mejoras respecto a la implementación original
-- Antes: el buscador no filtraba; ahora filtra por texto y se combina con curso, tipo y orden.
-- Antes: tarjetas de 220 dp que recortaban el contenido y un toque abría directamente comentarios; ahora hay vista previa, detalle completo y acceso separado a Comentarios.
-- Antes: el envío privado solo existía en Contactos y público/privado en dos formularios; ahora un único formulario con resumen de destinatario y botón «Publicar» deshabilitado hasta completarlo.
-- Antes: no había borradores; ahora se guardan en Room por cuenta.
+### 3.3. Actualización en Tiempo Real y Descarga bajo Demanda
+- **Comentarios en tiempo real:** Los comentarios se muestran en orden cronológico (los nuevos en la parte inferior, siguiendo el patrón de mensajería). Cuando llegan nuevos comentarios mientras la pantalla está abierta, se incorporan incrementalmente sin recargar toda la lista.
+- **Liberación de recursos:** Al abandonar la interfaz de comentarios (`PostCommentScreen`), se cancelan las suscripciones y corrutinas activas mediante `DisposableEffect` y `onCleared()` en `PostCommentViewModel`.
+- **Descarga bajo demanda:** Los anuncios del usuario se descargan tras iniciar sesión, y los comentarios de un anuncio se descargan únicamente al ingresar a su pantalla correspondiente.
 
-## Decisiones del diseño del examen: qué se mantuvo y qué cambió
-- **Se mantuvo:** formulario único con selector de audiencia (`SegmentedButton`), resumen del destinatario, reinicio del estudiante al cambiar de curso, muro compacto con búsqueda visible, tarjeta con acciones separadas, detalle completo, mensaje de vacío con «Limpiar filtros».
-- **Cambió:** (1) el orden «Más recientes / Más antiguos» se aplica sobre fechas normalizadas a `aaaaMMdd` porque la API entrega texto `dd/MM/yyyy`; (2) el campo de búsqueda también compara código y nombre del curso (era solo título y contenido) para que escribir «Software» encuentre el curso; (3) se añadió el acceso **Borradores (n)** en la cabecera, pedido por la Tarea 3; (4) los filtros usan `FilterChip` + menús desplegables en filas fijas en vez de `LazyRow`, para que todos los criterios activos queden visibles sin desplazarse.
+### 3.4. Notificaciones Push (FCM)
+- Recepción de notificaciones mediante **Firebase Cloud Messaging (FCM)** cuando se publica un nuevo anuncio correspondiente al usuario, incluso con la aplicación cerrada.
+- La notificación incluye título y un resumen breve del contenido (sin adjuntos ni cuerpo completo) y permite navegar directamente al anuncio al seleccionarla.
 
-## Pruebas
-**Funcionamiento (43 anuncios):** búsqueda con coincidencia parcial, sin tildes y sin mayúsculas ✔; combinación texto+curso+tipo ✔; sin resultados ✔; orden ✔; publicar al curso y a un estudiante ✔; guardar/reabrir/eliminar borrador ✔; persistencia tras `force-stop` ✔; aislamiento por cuenta (Docente vs Estudiante) ✔; comentarios y navegación existentes ✔.
+---
 
-**Usabilidad (pendiente de completar por el equipo):** la prueba con al menos dos personas ajenas al equipo no puede ser ejecutada por la herramienta. Registrar aquí resultados de: encontrar un anuncio específico, preparar un anuncio privado para un estudiante y guardar/recuperar un borrador (completaron / dificultades / ayuda requerida).
+## 4. Arquitectura y Buenas Prácticas
 
-## Cómo ejecutar
+La aplicación sigue una arquitectura limpia basada en **MVVM**:
+
+- **Capa de UI (Jetpack Compose + Material 3):** Separación entre pantallas con estado conectadas al `ViewModel` y composables *stateless* para el renderizado.
+- **ViewModel y Gestión de Estado:** Uso de `StateFlow` y `MutableStateFlow` para exponer estados observables de forma segura a la interfaz.
+- **Side Effects:** Uso justificado de `LaunchedEffect` (recolección de eventos y sincronización inicial) y `DisposableEffect` (registro y liberación de recursos al entrar y salir de la pantalla de comentarios).
+- **Coroutines y Dispatchers:** Ejecución de operaciones de red y base de datos fuera del hilo principal utilizando `viewModelScope` y `Dispatchers.IO`.
+- **Tareas en Segundo Plano:** Uso de `WorkManager` (`SendPendingPostWorker`) para garantizar el envío persistente de anuncios pendientes cuando se recupera la conexión a Internet.
+- **Almacenamiento Local:** Persistencia con **Room** para borradores y anuncios pendientes de envío, diferenciando explícitamente ambos estados.
+
+---
+
+## 5. Estructura Principal del Proyecto
+
+```text
+AlertaUNI/
+└── app/src/main/java/com/erns/alertauni/
+    ├── data/
+    │   ├── local/         # Entidades y DAOs de Room (borradores, pendientes)
+    │   ├── model/         # Modelos de dominio, DTOs y peticiones/respuestas
+    │   ├── remote/        # Fuentes de datos remotas
+    │   └── repository/    # Repositorios (anuncios, comentarios, cursos, etc.)
+    ├── navigation/        # Grafo de navegación (AppNavigation, MainAppNavigation)
+    ├── screen/            # Pantallas Compose y ViewModels (post, contact, etc.)
+    ├── services/          # Servicios de notificaciones (FCM)
+    └── work/              # Workers de WorkManager para envío offline
 ```
-cd AlertaUNI && gradlew.bat :app:assembleDebug     # requiere local.properties con sdk.dir
-```
-Entrar con «Entrar como Docente» (modo demo). Alternativas del examen: `adb shell am start -n com.erns.alertauni/.MainActivity --es alt A|C --es p2 A|C`.

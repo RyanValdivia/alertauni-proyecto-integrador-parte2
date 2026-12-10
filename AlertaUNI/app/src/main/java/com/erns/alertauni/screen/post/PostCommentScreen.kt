@@ -13,7 +13,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +44,7 @@ fun PostCommentScreen(
     viewModel: PostCommentViewModel = hiltViewModel(),
 ) {
     val comments = viewModel.comments.collectAsState()
+    val commentState = viewModel.commentState.collectAsState()
     val username = remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -49,15 +53,23 @@ fun PostCommentScreen(
         }
     }
 
+    DisposableEffect(viewModel) {
+        viewModel.startObservingComments()
+        onDispose {
+            viewModel.stopObservingComments()
+        }
+    }
+
     val onClickAddComment: (String) -> Unit = { comment ->
         viewModel.sendComment(comment)
     }
 
     CommentScreenLayout(
-        username.value,
-        "Comentarios",
-        comments.value,
-        onClickAddComment
+        username = username.value,
+        title = "Comentarios",
+        comments = comments.value,
+        commentState = commentState.value,
+        onClickAddComment = onClickAddComment
     )
 
 }
@@ -67,6 +79,7 @@ fun CommentScreenLayout(
     username: String,
     title: String,
     comments: List<CommentEntity>,
+    commentState: PostCommentViewModel.CommentState,
     onClickAddComment: (String) -> Unit
 ) {
     val inputText = remember { mutableStateOf("") }
@@ -74,19 +87,43 @@ fun CommentScreenLayout(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
     ) {
         SearchBoxComponent(username, title)
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp)
-                .weight(1f),
-            reverseLayout = true // To show latest at bottom
+                .weight(1f)
         ) {
-            items(comments.reversed()) { message ->
-                MessageBubble(message)
+            when {
+                commentState is PostCommentViewModel.CommentState.Loading && comments.isEmpty() -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+                comments.isEmpty() -> {
+                    Text(
+                        text = "Aún no hay comentarios. ¡Sé el primero en comentar!",
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp)
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp),
+                        reverseLayout = true // To show latest at bottom
+                    ) {
+                        items(comments.reversed()) { message ->
+                            MessageBubble(message)
+                        }
+                    }
+                }
             }
-
         }
 
         // Input area
@@ -121,16 +158,20 @@ fun CommentScreenLayout(
 //                    Icon(Icons.Default.Face, contentDescription = "Emoji", tint = Color.Gray)
 //                },
                 trailingIcon = {
-                    IconButton(onClick = {
-                        if (inputText.value.isNotBlank()) {
-                            onClickAddComment(inputText.value)
-                            inputText.value = ""
-                        }
-                    }) {
+                    val canSend = inputText.value.isNotBlank()
+                    IconButton(
+                        onClick = {
+                            if (canSend) {
+                                onClickAddComment(inputText.value)
+                                inputText.value = ""
+                            }
+                        },
+                        enabled = canSend
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Outlined.Send,
                             contentDescription = "Enviar",
-                            tint = Color.Gray,
+                            tint = if (canSend) MaterialTheme.colorScheme.primary else Color.Gray,
                             modifier = Modifier.rotate(0f)
                         )
                     }
