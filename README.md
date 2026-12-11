@@ -329,6 +329,18 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 
 Fuentes Mermaid: `Parte3-Anuncios-Borradores-Offline/diagramas/*.mmd`.
 
+### Diagrama entidad-relación integrado
+
+Para consultar el esquema completo de la base de datos desde este README, se incluye una versión integrada con las tablas principales de Supabase (`user_profile`, `course_catalog`, `student_enrollment`, `post`, `comment` y `notification`):
+
+![Diagrama entidad-relación de AlertaUNI](BD_Diagram_IDNP.png)
+
+También está disponible en otros formatos para ampliar la imagen o descargarla:
+
+- [Abrir como SVG](BD_Diagram_IDNP.svg) — recomendado para hacer zoom sin perder calidad.
+- [Ver como PNG](BD_Diagram_IDNP.png) — vista previa compatible con GitHub y otros visores.
+- [Descargar como PDF](BD_Diagram_IDNP.pdf) — versión lista para imprimir o adjuntar al informe.
+
 ## 9. Cuentas de prueba, modo demo y pruebas
 
 - **Cuentas del enunciado:** docente `esuarezlo@unsa.edu.pe` y estudiante `esuarezlo@gmail.com`. Existen como **perfiles precargados** en la base real (`user_profile`) y se enlazan solos a su usuario de Auth por correo en el primer inicio de sesión con Google. **Esas dos cuentas de Google no pudieron probarse** (son del docente); el inicio de sesión con Google se probó con otra cuenta real del equipo. En modo demo estas cuentas se eligen desde la tarjeta «CUENTAS DE PRUEBA» (`TestAccountsCatalogTest`).
