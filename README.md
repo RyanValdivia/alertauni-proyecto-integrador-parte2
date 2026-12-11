@@ -382,6 +382,50 @@ Parte 3, §3.2 y §3.3 y entregable de diagrama de BD: ver [`Parte3-Anuncios-Bor
 
 ## 12. Evidencias (capturas)
 
+**Ejecución en el emulador contra el Supabase real** (Pixel 36; usuarios de prueba temporales ya eliminados). Todas las capturas están en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android).
+
+*Publicar y enviar sin conexión*
+
+| Formulario del docente | Anuncio publicado | Sin internet: pendiente de envío | Formulario privado |
+|---|---|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_02_formulario_docente.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_03_docente_anuncio_publicado.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_04_sin_internet_pendiente.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_05_formulario_privado.png" width="190"> |
+
+El anuncio de la tercera captura se publicó solo al volver la red, con la app cerrada (WorkManager).
+
+*Estudiante: muro, alertas y privacidad*
+
+| Muro del estudiante | Alertas del servidor | La alerta abre el anuncio | Sin matrícula: 0 anuncios |
+|---|---|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_07_estudiante_muro.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_08_estudiante_alertas.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_09_alerta_abre_anuncio.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_13_estudiante_sin_matricula.png" width="190"> |
+
+| Agregar curso por código | Tras matricularse: sin el privado ajeno |
+|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_14_agregar_curso_por_codigo.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_15_estudiante2_tras_matricularse_sin_privado.png" width="190"> |
+
+*Tiempo real y comentarios*
+
+![Muro en vivo: antes (4 anuncios) y después (5) sin recargar](AlertaUNI/supabase/tests/evidencias-android/ev_11_muro_en_vivo_antes_despues.png)
+
+| Comentario en vivo del docente | Comentario propio sin duplicado |
+|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_10_comentario_en_vivo.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_12_comentario_sin_duplicado.png" width="190"> |
+
+*Archivados y comentarios activados/desactivados*
+
+| Filtro «Archivados» | Controles del docente | Anuncio archivado | Comentarios desactivados (estudiante) |
+|---|---|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_16_chip_archivados.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_17_detalle_controles_docente.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_20_anuncio_archivado.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_22_estudiante_comentarios_desactivados.png" width="190"> |
+
+![Muro «Todos» (vacío) frente a «Archivados»](AlertaUNI/supabase/tests/evidencias-android/ev_21_muro_todos_vs_archivados.png)
+
+*Chat: reactivación en vivo y modo horizontal*
+
+| Comentarios reactivados sin recargar |
+|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_23_comentarios_reactivados_en_vivo.png" width="220"> |
+
+![Chat en horizontal: cabecera compacta, sin barra inferior, texto conservado](AlertaUNI/supabase/tests/evidencias-android/ev_24_comentarios_horizontal.png)
+
 **Parte 2** (emulador Pixel 36):
 
 | Muro con 43 anuncios | Búsqueda «examen» | Filtro Privados |
