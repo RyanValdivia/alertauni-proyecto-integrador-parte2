@@ -50,6 +50,6 @@ Al insertarse una alerta en `notification`, el trigger `tr_push_on_notification`
 npx supabase secrets set --project-ref scjqnfyziuzhogebsmnx FCM_SERVICE_ACCOUNT="$(cat ruta/a/la-clave.json)"
 # o en el panel: Edge Functions > Secrets > FCM_SERVICE_ACCOUNT
 ```
-Sin ese secreto la función responde `{"skipped":"no_credentials"}` y las alertas siguen funcionando dentro de la app. No hace falta recompilar el APK.
+**Estado actual: el secreto ya está configurado** y Firebase aceptó los envíos de prueba. Sin él la función responde `{"skipped":"no_credentials"}` y las alertas siguen funcionando dentro de la app. No hace falta recompilar el APK.
 
 **Prueba rápida** (con el secreto ya configurado): crea un anuncio de un docente para un estudiante con token y comprueba que le llega el aviso; `select status_code, content from net._http_response order by id desc limit 5;` muestra la respuesta de la función.
