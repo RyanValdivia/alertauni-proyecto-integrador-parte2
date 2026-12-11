@@ -36,10 +36,12 @@ class DemoNotificationRepository @Inject constructor(
         val ahora = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         dao.insertar(
             NotificacionEntity(
-                titulo = "Sincronizacion en segundo plano",
-                cursoId = "WORKMANAGER",
-                mensaje = "SyncNotificationsWorker ejecutado a las $ahora",
-                fecha = ahora
+                titulo = "Cambio de aula para la exposición final",
+                cursoId = "1703121",
+                mensaje = "SyncNotificationsWorker: aula B-204 del pabellón de Ingeniería ($ahora)",
+                fecha = ahora,
+                // Asocia el anuncio de ejemplo (id=5) para poder abrirlo desde el historial
+                postId = 5
             )
         )
     }

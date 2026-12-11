@@ -11,7 +11,9 @@ data class NotificationItem(
     val message: String,
     @SerialName("course_code") val courseCode: String = "",
     val read: Boolean = false,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    // Id del anuncio relacionado en Supabase para abrirlo al pulsar la alerta
+    @SerialName("post_id") val postId: Int? = null
 )
 
 @Serializable

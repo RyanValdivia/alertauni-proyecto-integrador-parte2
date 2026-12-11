@@ -3,21 +3,27 @@ package com.erns.alertauni.screen.post
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erns.alertauni.common.PostOrdering
 import com.erns.alertauni.data.model.BackendException
 import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.PendingPostEntity
-import com.erns.alertauni.data.model.PostRequest
 import com.erns.alertauni.data.repository.OutboxRepository
 import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -38,12 +44,14 @@ class PostViewModel @Inject constructor(
     }
 
     private val _postState = MutableStateFlow<PostState>(PostState.Idle)
-    val postState: StateFlow<PostState> = _postState
+    val postState: StateFlow<PostState> = _postState.asStateFlow()
     private val _announcements = MutableStateFlow<List<PostEntity>>(emptyList())
-    val announcements: StateFlow<List<PostEntity>> = _announcements
+    val announcements: StateFlow<List<PostEntity>> = _announcements.asStateFlow()
 
     private val _catalogCourses = MutableStateFlow<List<CatalogCourseEntity>>(emptyList())
-    val catalogCourses: StateFlow<List<CatalogCourseEntity>> = _catalogCourses
+    val catalogCourses: StateFlow<List<CatalogCourseEntity>> = _catalogCourses.asStateFlow()
+
+    private var realtimeJob: Job? = null
 
     // Criterios de busqueda y filtros (estado de la pantalla; sobreviven a la navegacion)
     private val _query = MutableStateFlow(com.erns.alertauni.screen.proposal.ProposalConfig.p2Query)
@@ -77,50 +85,109 @@ class PostViewModel @Inject constructor(
 
     /**
      * Cuando el Worker (aunque corra en segundo plano) confirma un envio, la fila pasa a SENT:
-     * se refresca el muro y se avisa. No hace falta descargar nada mientras no cambie el estado.
+     * se notifica a la UI sin volver a descargar todo el muro; el nuevo anuncio ingresa de forma
+     * incremental mediante [startRealtimeUpdates].
      */
     private fun observeConfirmedPosts() {
         viewModelScope.launch {
             var known: Set<String>? = null
-            outbox.observe().collect { list ->
-                val sent = list.filter { it.status == PendingPostEntity.STATUS_SENT }.map { it.clientId }.toSet()
-                if (known != null && (sent - known!!).isNotEmpty()) {
-                    _postState.value = PostState.Saved
-                    getPost()
+            outbox.observe()
+                .flowOn(Dispatchers.IO)
+                .collect { list ->
+                    val sent = list.filter { it.status == PendingPostEntity.STATUS_SENT }.map { it.clientId }.toSet()
+                    if (known != null && (sent - known!!).isNotEmpty()) {
+                        withContext(Dispatchers.Main.immediate) {
+                            _postState.value = PostState.Saved
+                        }
+                    }
+                    known = sent
                 }
-                known = sent
-            }
         }
     }
 
-    fun retryPending(clientId: String) = viewModelScope.launch { outbox.retry(clientId) }
-    fun discardPending(clientId: String) = viewModelScope.launch { outbox.discard(clientId) }
+    /**
+     * Inicia la escucha incremental de nuevos anuncios mientras el muro está visible.
+     * Cada nuevo anuncio se inserta en el estado actual sin recargar toda la lista.
+     */
+    fun startRealtimeUpdates() {
+        if (realtimeJob?.isActive == true) return
+        realtimeJob = viewModelScope.launch {
+            repository.observeNewAnnouncements()
+                .flowOn(Dispatchers.IO)
+                .collect { newPost ->
+                    withContext(Dispatchers.Main.immediate) {
+                        _announcements.update { current ->
+                            PostOrdering.mergeAnnouncement(current, newPost)
+                        }
+                    }
+                }
+        }
+    }
+
+    /** Detiene la suscripción incremental al salir de la pantalla del muro. */
+    fun stopRealtimeUpdates() {
+        realtimeJob?.cancel()
+        realtimeJob = null
+    }
+
+    override fun onCleared() {
+        stopRealtimeUpdates()
+        super.onCleared()
+    }
+
+    fun retryPending(clientId: String) = viewModelScope.launch(Dispatchers.IO) { outbox.retry(clientId) }
+    fun discardPending(clientId: String) = viewModelScope.launch(Dispatchers.IO) { outbox.discard(clientId) }
 
     private fun loadUserInfo() {
         viewModelScope.launch {
-            _username.value = dataStoreHelper.getFirstname() + " " + dataStoreHelper.getSurname()
+            val fullName = withContext(Dispatchers.IO) {
+                dataStoreHelper.getFirstname() + " " + dataStoreHelper.getSurname()
+            }
+            _username.value = fullName
         }
     }
 
-    fun refresh() = getPost()
+    fun loadPostsIfEmpty() {
+        if (_announcements.value.isEmpty()) {
+            getPost()
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            fetchPostsFromRepository()
+        }
+    }
 
     private fun getPost() {
         viewModelScope.launch {
-            repository.getPosts().onSuccess { posts ->
-                _announcements.value = posts
-            }.onFailure { exception ->
-                if (exception is BackendException) {
-                    Log.d(
-                        TAG,
-                        "Error controlado: ${exception.errorData.code} -> ${exception.errorData.message}"
-                    )
-                } else {
-                    Log.d(TAG, "Error común: ${exception.message}")
+            val prefetched = withContext(Dispatchers.IO) { repository.consumePrefetchedPosts() }
+            if (prefetched != null) {
+                withContext(Dispatchers.Main.immediate) {
+                    _announcements.value = PostOrdering.sortNewestFirst(prefetched)
                 }
+                return@launch
             }
-
+            fetchPostsFromRepository()
         }
+    }
 
+    private suspend fun fetchPostsFromRepository() {
+        val result = withContext(Dispatchers.IO) { repository.getPosts() }
+        result.onSuccess { posts ->
+            withContext(Dispatchers.Main.immediate) {
+                _announcements.value = PostOrdering.sortNewestFirst(posts)
+            }
+        }.onFailure { exception ->
+            if (exception is BackendException) {
+                Log.d(
+                    TAG,
+                    "Error controlado: ${exception.errorData.code} -> ${exception.errorData.message}"
+                )
+            } else {
+                Log.d(TAG, "Error común: ${exception.message}")
+            }
+        }
     }
 
     /** Anuncio publico: se guarda en el buzon de salida y WorkManager lo envia cuando haya red. */
@@ -131,7 +198,9 @@ class PostViewModel @Inject constructor(
         priority: String = "medium"
     ) {
         viewModelScope.launch {
-            outbox.enqueuePublic(courseCatalogId, titlePost, contentPost, priority)
+            withContext(Dispatchers.IO) {
+                outbox.enqueuePublic(courseCatalogId, titlePost, contentPost, priority)
+            }
             _postState.value = PostState.Queued
         }
     }
@@ -146,7 +215,9 @@ class PostViewModel @Inject constructor(
         priority: String = "medium"
     ) {
         viewModelScope.launch {
-            outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority)
+            withContext(Dispatchers.IO) {
+                outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority)
+            }
             _postState.value = PostState.Queued
         }
     }
@@ -157,13 +228,13 @@ class PostViewModel @Inject constructor(
 
     private fun getCourseCatalog() {
         viewModelScope.launch {
-            repository.getCourseCatalog().onSuccess { courses ->
+            val result = withContext(Dispatchers.IO) { repository.getCourseCatalog() }
+            result.onSuccess { courses ->
                 _catalogCourses.value = courses
             }.onFailure {
                 Log.d(TAG, "Error loading course catalog: ${it.message}")
             }
         }
-
     }
 
 

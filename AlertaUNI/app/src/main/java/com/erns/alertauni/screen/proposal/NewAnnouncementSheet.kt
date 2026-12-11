@@ -1,33 +1,41 @@
 package com.erns.alertauni.screen.proposal
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,18 +48,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.StudentEntity
 import com.erns.alertauni.ui.theme.MyPrimaryColor
+import com.erns.alertauni.ui.theme.TPSerif
 
 enum class Audience { COURSE, STUDENT }
 
 private const val AUTOSAVE_DELAY_MS = 700L
+
+private val SheetTitleColor = Color(0xFF172B5E)
+private val SectionLabelColor = Color(0xFF334155)
+private val FieldLabelColor = Color(0xFF64748B)
+private val FieldBackgroundColor = Color(0xFFF8FAFC)
+private val FieldBorderColor = Color(0xFFCBD5E1)
+private val InputTextColor = Color(0xFF0F172A)
+private val PlaceholderColor = Color(0xFF64748B)
+private val AccentBlue = Color(0xFF1D4ED8)
+private val SelectedPillBg = Color(0xFFE8EEFF)
+private val CloseButtonBg = Color(0xFFF1F5F9)
 
 val PRIORITIES = listOf("high" to "Alta", "medium" to "Media", "low" to "Baja")
 
@@ -63,22 +87,153 @@ fun priorityColor(p: String): Color = when (p) {
 
 fun priorityLabel(p: String): String = PRIORITIES.firstOrNull { it.first == p }?.second ?: "Media"
 
+private data class PriorityChipPalette(
+    val container: Color,
+    val selectedContainer: Color,
+    val border: Color,
+    val selectedBorder: Color,
+    val content: Color
+)
+
+private fun priorityChipPalette(key: String): PriorityChipPalette = when (key) {
+    "high" -> PriorityChipPalette(
+        container = Color(0xFFFEF2F2),
+        selectedContainer = Color(0xFFFEE2E2),
+        border = Color(0xFFFECACA),
+        selectedBorder = Color(0xFFEF4444),
+        content = Color(0xFFB91C1C)
+    )
+    "low" -> PriorityChipPalette(
+        container = Color(0xFFECFDF5),
+        selectedContainer = Color(0xFFD1FAE5),
+        border = Color(0xFFA7F3D0),
+        selectedBorder = Color(0xFF10B981),
+        content = Color(0xFF15803D)
+    )
+    else -> PriorityChipPalette(
+        container = Color(0xFFFFFBEB),
+        selectedContainer = Color(0xFFFEF3C7),
+        border = Color(0xFFFDE68A),
+        selectedBorder = Color(0xFFF59E0B),
+        content = Color(0xFFB45309)
+    )
+}
+
 /** Chips de prioridad (seleccion unica, color + texto). Reutilizado por A, B y C. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PriorityChips(selected: String, onSelect: (String) -> Unit) {
     Column {
-        Text("Prioridad", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFF64748B))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        Text("Prioridad", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = SectionLabelColor)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
             PRIORITIES.forEach { (key, label) ->
-                FilterChip(
-                    selected = selected == key,
-                    onClick = { onSelect(key) },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = priorityColor(key).copy(alpha = 0.18f),
-                        selectedLabelColor = priorityColor(key)
-                    )
+                val isSelected = selected == key
+                val palette = priorityChipPalette(key)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) palette.selectedContainer else palette.container,
+                    border = BorderStroke(1.dp, if (isSelected) palette.selectedBorder else palette.border),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSelect(key) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            color = palette.content,
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudiencePillOption(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) SelectedPillBg else Color.Transparent,
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = AccentBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) AccentBlue else Color(0xFF1E293B),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun LabeledInputBox(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 4,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = FieldBackgroundColor,
+        border = BorderStroke(1.dp, FieldBorderColor),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(text = label, fontSize = 12.sp, color = FieldLabelColor)
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(Modifier.width(8.dp))
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = singleLine,
+                    minLines = minLines,
+                    maxLines = maxLines,
+                    textStyle = TextStyle(fontSize = 15.sp, color = InputTextColor),
+                    cursorBrush = SolidColor(AccentBlue),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { innerTextField ->
+                        if (value.isEmpty()) {
+                            Text(text = placeholder, fontSize = 15.sp, color = PlaceholderColor)
+                        }
+                        innerTextField()
+                    }
                 )
             }
         }
@@ -162,32 +317,100 @@ fun NewAnnouncementSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = Color(0xFF334155),
+                width = 38.dp,
+                height = 4.dp
+            )
+        }
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                when (lockedAudience) {
-                    Audience.COURSE -> "Anuncio al curso"
-                    Audience.STUDENT -> "Mensaje a un estudiante"
-                    null -> "Nuevo anuncio"
-                },
-                fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MyPrimaryColor
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = when (lockedAudience) {
+                        Audience.COURSE -> "Anuncio al curso"
+                        Audience.STUDENT -> "Mensaje a un estudiante"
+                        null -> "Nuevo anuncio"
+                    },
+                    fontFamily = TPSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    color = SheetTitleColor
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = CloseButtonBg,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cerrar",
+                            tint = SectionLabelColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
 
             // 1. Curso (al cambiarlo se reinicia el estudiante)
             Box {
-                OutlinedTextField(
-                    value = course?.let { "${it.courseCode} · ${it.courseName}" } ?: "",
-                    onValueChange = {}, readOnly = true, label = { Text("Curso") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Box(Modifier.matchParentSize().clickable { courseMenu = true })
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, FieldBorderColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { courseMenu = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = Color(0xFF475569),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            Text("Curso", fontSize = 12.sp, color = FieldLabelColor)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = course?.let { "${it.courseCode} · ${it.courseName}" } ?: "Seleccionar curso...",
+                                fontSize = 15.sp,
+                                color = if (course != null) InputTextColor else SectionLabelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Color(0xFF475569)
+                        )
+                    }
+                }
                 DropdownMenu(expanded = courseMenu, onDismissRequest = { courseMenu = false }) {
                     courses.forEach {
                         DropdownMenuItem(
@@ -203,55 +426,109 @@ fun NewAnnouncementSheet(
 
             // 2. Audiencia (solo en B; en C el formulario ya viene fijo)
             if (lockedAudience == null) {
-                Text("¿Para quién?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFF64748B))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = audience == Audience.COURSE,
-                        onClick = { audience = Audience.COURSE; student = null },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("Todo el curso") }
-                    SegmentedButton(
-                        selected = audience == Audience.STUDENT,
-                        onClick = { audience = Audience.STUDENT },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text("Un estudiante") }
-                }
-            }
-
-            // 3. Campo condicional: estudiante con busqueda, filtrado por curso
-            AnimatedVisibility(visible = audience == Audience.STUDENT && course != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it; student = null },
-                        label = { Text("Estudiante") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "¿Para quién?",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = SectionLabelColor
                     )
-                    if (student == null) {
-                        students.filter {
-                            query.isBlank() || "${it.firstname} ${it.surname}".contains(query, ignoreCase = true)
-                        }.forEach { s ->
-                            Text(
-                                "${s.firstname} ${s.surname}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(Color(0xFFE0E7FF), RoundedCornerShape(6.dp))
-                                    .clickable { student = s; query = "${s.firstname} ${s.surname}" }
-                                    .padding(10.dp)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, FieldBorderColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AudiencePillOption(
+                                text = "Todo el curso",
+                                selected = audience == Audience.COURSE,
+                                onClick = { audience = Audience.COURSE; student = null },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AudiencePillOption(
+                                text = "Un estudiante",
+                                selected = audience == Audience.STUDENT,
+                                onClick = { audience = Audience.STUDENT },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
 
+            // 3. Campo condicional: estudiante con busqueda, filtrado por curso
+            AnimatedVisibility(visible = audience == Audience.STUDENT && course != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LabeledInputBox(
+                        label = "Estudiante",
+                        value = query,
+                        onValueChange = { query = it; student = null },
+                        placeholder = "Buscar estudiante...",
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = FieldLabelColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                    if (student == null) {
+                        students.filter {
+                            query.isBlank() || "${it.firstname} ${it.surname}".contains(query, ignoreCase = true)
+                        }.forEach { s ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SelectedPillBg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { student = s; query = "${s.firstname} ${s.surname}" }
+                            ) {
+                                Text(
+                                    text = "${s.firstname} ${s.surname}",
+                                    color = InputTextColor,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4. Titulo y contenido
-            OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(content, { content = it.take(280) }, label = { Text("Contenido") },
-                minLines = 3, maxLines = 3, supportingText = { Text("${content.length}/280") },
-                modifier = Modifier.fillMaxWidth())
+            LabeledInputBox(
+                label = "Título",
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Escribe el título del anuncio...",
+                singleLine = true
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LabeledInputBox(
+                    label = "Contenido",
+                    value = content,
+                    onValueChange = { content = it.take(280) },
+                    placeholder = "Escribe el contenido del anuncio...",
+                    singleLine = false,
+                    minLines = 4,
+                    maxLines = 5,
+                    modifier = Modifier.heightIn(min = 112.dp)
+                )
+                Text(
+                    text = "${content.length} / 280",
+                    fontSize = 12.sp,
+                    color = FieldLabelColor,
+                    modifier = Modifier.align(Alignment.End)
+                )
+            }
 
             // 5. Prioridad
             PriorityChips(priority) { priority = it }
@@ -260,21 +537,53 @@ fun NewAnnouncementSheet(
             course?.let { c ->
                 val to = if (audience == Audience.COURSE) "a los estudiantes de ${c.courseCode}"
                 else student?.let { "solo a: ${it.firstname} ${it.surname}" } ?: "— elija un estudiante —"
-                Surface(color = Color(0xFFE0E7FF), shape = RoundedCornerShape(8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = Color(0xFFEFF6FF),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (audience == Audience.STUDENT) {
-                            Icon(Icons.Default.Lock, null, tint = MyPrimaryColor, modifier = Modifier.padding(end = 6.dp))
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = MyPrimaryColor,
+                                modifier = Modifier.padding(end = 6.dp).size(18.dp)
+                            )
                         }
-                        Text("Se enviará $to", color = MyPrimaryColor, fontWeight = FontWeight.SemiBold)
+                        Text("Se enviará $to", color = MyPrimaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     }
                 }
             }
 
             if (autosaveLabel.isNotEmpty()) {
-                Text(autosaveLabel, color = Color(0xFF64748B), fontSize = 13.sp)
+                Text(autosaveLabel, color = FieldLabelColor, fontSize = 12.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancelar") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 24.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, FieldBorderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF1E293B)
+                    )
+                ) {
+                    Text("Cancelar", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
                 Button(
                     enabled = valid,
                     onClick = {
@@ -285,8 +594,19 @@ fun NewAnnouncementSheet(
                         if (audience == Audience.COURSE) onPublishCourse(c, priority, title, content)
                         else onPublishStudent(c, student!!, priority, title, content)
                     },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Publicar") }
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentBlue,
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFFCBD5E1),
+                        disabledContentColor = Color(0xFF94A3B8)
+                    )
+                ) {
+                    Text("Publicar", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
             }
         }
     }

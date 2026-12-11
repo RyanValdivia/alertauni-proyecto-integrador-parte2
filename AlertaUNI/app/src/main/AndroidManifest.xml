@@ -19,9 +19,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AlertaUNI">
+        <!-- launchMode="singleTop" evita duplicar MainActivity al tocar notificaciones con la app abierta -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.AlertaUNI">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

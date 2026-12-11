@@ -13,6 +13,7 @@ import com.erns.alertauni.BuildConfig
 import com.erns.alertauni.data.model.FCMTokenMessage
 import com.erns.alertauni.data.model.GoogleAccountRequest
 import com.erns.alertauni.data.repository.AuthRepository
+import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import com.erns.alertauni.work.BackgroundWork
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -32,6 +33,7 @@ import javax.inject.Inject
 class LoginViewModel @Inject constructor(
     private val application: Application,
     private val authRepository: AuthRepository,
+    private val postRepository: PostRepository,
     private val dataStoreHelper: DataStoreHelper
 ) : AndroidViewModel(application) {
     private val TAG = "LoginViewModel"
@@ -50,6 +52,9 @@ class LoginViewModel @Inject constructor(
     val googleAccountRequest: StateFlow<GoogleAccountRequest?> = _googleAccountRequest.asStateFlow()
     private val _rememberMe = MutableStateFlow(false)
     val rememberMe: StateFlow<Boolean> = _rememberMe.asStateFlow()
+    // Correo de la cuenta activa mostrado en la barra de sesión para facilitar pruebas
+    private val _activeEmail = MutableStateFlow("")
+    val activeEmail: StateFlow<String> = _activeEmail.asStateFlow()
 
     val userTypeMenu = mapOf(
         "PROFESSOR" to "Docente",
@@ -57,25 +62,47 @@ class LoginViewModel @Inject constructor(
     )
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             dataStoreHelper.clearUserType()
+            postRepository.clearSessionCache()
         }
     }
 
-    // DEMO (rama demo/local-run): entra sin Google/Supabase con un rol fijo.
+    // Inicia sesión demo con la cuenta obligatoria correspondiente al rol (Docente o Estudiante)
     fun startDemoSession(userType: String) {
+        startDemoAccount(com.erns.alertauni.data.demo.TestAccountsCatalog.defaultForRole(userType))
+    }
+
+    // Inicia sesión demo con una cuenta específica guardando sus credenciales en Dispatchers.IO
+    fun startDemoAccount(account: com.erns.alertauni.data.demo.DemoAccount) {
         viewModelScope.launch {
-            dataStoreHelper.saveEmail(com.erns.alertauni.data.demo.DemoConfig.EMAIL)
-            if (userType == "PROFESSOR") {
-                dataStoreHelper.setFirstname("Rosa")
-                dataStoreHelper.setSurname("Quispe")
-            } else {
-                dataStoreHelper.setFirstname("Ana")
-                dataStoreHelper.setSurname("Torres")
-            }
-            dataStoreHelper.setUserType(userType)
+            withContext(Dispatchers.IO) {
+                    dataStoreHelper.saveEmail(account.email)
+                    val demoUid = if (account.userType == "PROFESSOR") "demo-professor" else "s1"
+                    dataStoreHelper.saveUserUid(demoUid)
+                    dataStoreHelper.setFirstname(account.firstname)
+                    dataStoreHelper.setSurname(account.surname)
+                    dataStoreHelper.setUserType(account.userType)
+                    // Requisito 3.5: descarga inicial de anuncios autorizados tras iniciar sesión (sin comentarios).
+                    runCatching { postRepository.prefetchPosts() }
+                }
+                _activeEmail.value = account.email
             updateFCMToken()
-            _authState.value = AuthState.Authenticated
+            withContext(Dispatchers.Main.immediate) {
+                _authState.value = AuthState.Authenticated
+            }
+        }
+    }
+
+    // Cierra la sesión actual limpiando DataStore en Dispatchers.IO y reiniciando el estado de login
+    fun logout() {
+        _authState.value = AuthState.Unauthenticated
+        _activeEmail.value = ""
+        viewModelScope.launch(Dispatchers.IO) {
+            dataStoreHelper.clearUserType()
+            dataStoreHelper.clearEmail()
+            dataStoreHelper.clearUserUid()
+            dataStoreHelper.clearSessionToken()
         }
     }
 
@@ -117,15 +144,25 @@ class LoginViewModel @Inject constructor(
 
                 authRepository.signInSupaWithGoogle(googleIdToken).onSuccess {
                     val email = it.email ?: ""
-                    dataStoreHelper.saveEmail(email)
-                    dataStoreHelper.setFirstname(firstname)
-                    dataStoreHelper.setSurname(surname)
+                    withContext(Dispatchers.IO) {
+                            dataStoreHelper.saveUserUid(it.id)
+                            dataStoreHelper.saveEmail(email)
+                            dataStoreHelper.setFirstname(firstname)
+                            dataStoreHelper.setSurname(surname)
+                        }
+                  _activeEmail.value = email
                     authRepository.checkProfile().onSuccess { profile ->
                         Log.d(TAG, "Success check profile user_email: ${profile.user_email}")
                         Log.d(TAG, "Success check profile user_type: ${profile.user_type}")
 
-                        dataStoreHelper.setUserType(profile.user_type)
-                        _authState.value = AuthState.Authenticated
+                        withContext(Dispatchers.IO) {
+                            dataStoreHelper.setUserType(profile.user_type)
+                            // Requisito 3.5: descarga inicial de anuncios tras login exitoso.
+                            runCatching { postRepository.prefetchPosts() }
+                        }
+                        withContext(Dispatchers.Main.immediate) {
+                            _authState.value = AuthState.Authenticated
+                        }
                         updateFCMToken()
 
                     }.onFailure {
@@ -164,7 +201,13 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             authRepository.updateProfile(googleAccountRequest).onSuccess {
                 Log.d(TAG, "Se actualizo correctamente ${it}")
-                _authState.value = AuthState.CompleteProfile
+                withContext(Dispatchers.IO) {
+                    googleAccountRequest.user_type?.let { type -> dataStoreHelper.setUserType(type) }
+                    runCatching { postRepository.prefetchPosts() }
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    _authState.value = AuthState.CompleteProfile
+                }
             }.onFailure {
                 Log.d(TAG, "Fallo actualizando el perfil ${it}")
                 _authState.value = AuthState.IncompleteProfile

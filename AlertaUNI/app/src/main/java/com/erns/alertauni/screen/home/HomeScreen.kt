@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +29,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.erns.alertauni.navigation.RouteScreen
 import com.erns.alertauni.screen.utils.AssetImageLoader
-import com.erns.alertauni.ui.theme.ColorLogin
+import com.erns.alertauni.ui.theme.MyPrimaryColor
+import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
 
 @Composable
 fun HomeScreen(
@@ -90,11 +93,17 @@ fun HomeLayoutHeader() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .background(ColorLogin),
-        contentAlignment = Alignment.Center
+            .background(MyPrimaryColor)
     ) {
-        Text("Alerta UNI", fontSize = 32.sp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(64.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Alerta UNI", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MyPrimaryForegroundColor)
+        }
     }
 }
 
@@ -132,4 +141,3 @@ fun HomeLayoutMenuItem(menu: MenuItemEntity, menuItemOnClick: () -> Unit) {
         }
     }
 }
-

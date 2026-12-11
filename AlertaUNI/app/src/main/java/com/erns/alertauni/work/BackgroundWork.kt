@@ -69,4 +69,14 @@ object BackgroundWork {
         WorkManager.getInstance(context)
             .enqueueUniqueWork(UNIQUE_FCM_TOKEN, ExistingWorkPolicy.REPLACE, request)
     }
+
+    // Programa en WorkManager una notificación push de prueba con retardo para validar recepción con app cerrada
+    fun scheduleDemoAnnouncementPush(context: Context, delaySeconds: Long = 4L, postId: Int = -1) {
+        val request = OneTimeWorkRequestBuilder<DemoPushNotificationWorker>()
+            .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+            .setInputData(workDataOf(DemoPushNotificationWorker.KEY_POST_ID to postId))
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork("demo-announcement-push", ExistingWorkPolicy.REPLACE, request)
+    }
 }

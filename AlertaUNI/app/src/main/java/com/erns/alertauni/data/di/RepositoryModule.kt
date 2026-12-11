@@ -35,7 +35,7 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCommentRepository(
-        commentRepositoryImpl: com.erns.alertauni.data.demo.FakeCommentRepository
+        commentRepositoryImpl: CommentRepositoryImpl
     ): CommentRepository
 
     @Binds

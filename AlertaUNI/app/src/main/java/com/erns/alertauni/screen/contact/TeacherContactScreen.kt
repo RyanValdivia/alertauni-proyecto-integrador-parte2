@@ -47,7 +47,9 @@ import com.erns.alertauni.ui.theme.MySurfaceColor
 @Composable
 fun TeacherContactScreen(
     viewModel: ContactViewModel = hiltViewModel(),
+    accountMenu: @Composable () -> Unit = {}
 ) {
+    val username = viewModel.username.collectAsState()
     val courses = remember { mutableStateOf<List<StudentEnrollment>>(emptyList()) }
     val students = remember { mutableStateOf<List<StudentEntity>>(emptyList()) }
     val studentSelected = remember { mutableStateOf<StudentEntity?>(null) }
@@ -120,12 +122,13 @@ fun TeacherContactScreen(
     }
 
     TeacherContactScreenLayout(
-        "Ernesto Suarez",
+        username.value.ifBlank { "Docente" },
         "Contactos",
         courses.value,
         students.value,
         courseSelected,
-        onClickAddComment
+        onClickAddComment,
+        accountMenu
     )
 
 }
@@ -137,10 +140,11 @@ fun TeacherContactScreenLayout(
     courses: List<StudentEnrollment>,
     students: List<StudentEntity>,
     courseSelected: MutableState<String?>,
-    onClickAddComment: (StudentEntity) -> Unit
+    onClickAddComment: (StudentEntity) -> Unit,
+    accountMenu: @Composable () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        SearchBoxComponent(username, title)
+        SearchBoxComponent(username, title, trailingAction = accountMenu)
         TeacherCourseList(courses, courseSelected)
         LazyColumn() {
             items(students) { student ->

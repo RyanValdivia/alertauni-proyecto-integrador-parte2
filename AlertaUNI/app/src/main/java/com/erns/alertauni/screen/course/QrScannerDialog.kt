@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  QrScannerDialog
@@ -93,7 +95,7 @@ fun QrScannerDialog(
         permissionDenied  = !granted
     }
 
-    // Solicitar permiso al abrir el diálogo
+    // LaunchedEffect dispara la solicitud de permiso CAMERA una sola vez al abrir el diálogo
     LaunchedEffect(Unit) {
         permissionLauncher.launch(Manifest.permission.CAMERA)
     }
@@ -220,8 +222,17 @@ private fun CameraPreviewWithZxing(
 ) {
     val context        = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // Executor dedicado para el análisis de imágenes (fuera del hilo principal)
+    // Executor dedicado para analizar frames fuera del hilo principal
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
+
+    // DisposableEffect desvincula CameraX y apaga el executor al cerrar el escáner
+    DisposableEffect(lifecycleOwner) {
+        onDispose {
+            cameraProviderRef.getAndSet(null)?.unbindAll()
+            cameraExecutor.shutdown()
+        }
+    }
 
     AndroidView(
         factory = { ctx ->
@@ -230,6 +241,7 @@ private fun CameraPreviewWithZxing(
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener({
                 val cameraProvider = cameraProviderFuture.get()
+                cameraProviderRef.set(cameraProvider)
 
                 // Caso de uso: preview en pantalla
                 val preview = Preview.Builder().build().also {

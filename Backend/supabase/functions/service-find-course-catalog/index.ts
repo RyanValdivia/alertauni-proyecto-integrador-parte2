@@ -1,8 +1,8 @@
 // Setup type definitions for built-in Supabase Runtime APIs
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getUserType, getCourseCatalogIDs } from "@shared/tools.ts"
-import { requireFullProfile } from '@shared/auth.ts'
+import { getUserType, getCourseCatalogIDs } from "../_shared/tools.ts"
+import { requireFullProfile } from '../_shared/auth.ts'
 
 serve(async (req: Request) => {
     try {

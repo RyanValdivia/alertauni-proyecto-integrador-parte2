@@ -9,6 +9,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.gotrue.Auth
+import io.github.jan.supabase.realtime.Realtime
 import javax.inject.Singleton
 
 
@@ -24,12 +25,10 @@ object SupabaseModule {
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY
         ) {
 //            install(Postgrest)
-//            install(Auth)
-//            install(Realtime)
             httpEngine = io.ktor.client.engine.okhttp.OkHttp.create()
             install(Functions) // Add this for Edge Functions
             install(Auth)
-
+            install(Realtime)
         }
     }
 

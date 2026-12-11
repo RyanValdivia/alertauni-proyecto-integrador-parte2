@@ -22,6 +22,7 @@ class RegisterFcmTokenWorker @AssistedInject constructor(
     private val dataStoreHelper: DataStoreHelper
 ) : CoroutineWorker(context, params) {
 
+    // Envía el token FCM al backend en segundo plano garantizando reintentos con WorkManager
     override suspend fun doWork(): Result {
         val token = inputData.getString(KEY_TOKEN) ?: dataStoreHelper.getFCMToken()
         if (token.isBlank()) {
