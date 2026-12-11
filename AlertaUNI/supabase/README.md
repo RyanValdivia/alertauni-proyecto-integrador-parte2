@@ -6,7 +6,8 @@ Esquema objetivo (ya existe en el proyecto): `user_profile`, `course_catalog`, `
 |---|---|
 | `migrations/0005_adapt_deployed_schema.sql` | Migración **aditiva e idempotente** sobre ese esquema: columnas nuevas, tabla `notification` + trigger, RLS, política Realtime y publicación Realtime de `post` |
 | `migrations/0006_post_archived.sql` | Columna `post.archived` (anuncios archivados) |
-| `functions/` | 19 Edge Functions (`service-*`) y utilidades compartidas en `_shared/` |
+| `migrations/0007_push_on_notification.sql` | Trigger que dispara el push FCM al crearse una alerta (sin secretos; usan Vault) |
+| `functions/` | 20 Edge Functions (`service-*`) y utilidades compartidas en `_shared/` |
 | `legacy_migrations/` | Migraciones antiguas del equipo (esquema `profile`/`post` con uuid) que **no** corresponden a la base desplegada |
 
 ## Aplicar (una sola vez, con el proyecto enlazado)
@@ -39,3 +40,16 @@ deno test --no-check fn_test.ts        # lógica pura de las funciones: 6 prueba
 deno check ../functions/service-*/index.ts   # tipos de las 18 funciones
 ```
 Cubren la migración, las notificaciones, la privacidad y el contrato JSON; **no** ejecutan las funciones contra un Supabase real.
+
+## Notificaciones push (FCM)
+Al insertarse una alerta en `notification`, el trigger `tr_push_on_notification` (migración `0007`) llama con `pg_net` a la función `service-push-send`, que envía el push al `fcm_token` del destinatario. La URL de la función y el secreto compartido viven en Supabase **Vault** (`push_function_url`, `push_webhook_secret`) y la función los verifica con su secreto `PUSH_WEBHOOK_SECRET`; ninguno está en el repo.
+
+**Para activar el envío real** falta un único secreto, la clave de la cuenta de servicio de Firebase (del mismo proyecto cuyo `google-services.json` usa el APK):
+```bash
+# Firebase Console > Configuración del proyecto > Cuentas de servicio > Generar nueva clave privada  (NO la subas al repo)
+npx supabase secrets set --project-ref scjqnfyziuzhogebsmnx FCM_SERVICE_ACCOUNT="$(cat ruta/a/la-clave.json)"
+# o en el panel: Edge Functions > Secrets > FCM_SERVICE_ACCOUNT
+```
+Sin ese secreto la función responde `{"skipped":"no_credentials"}` y las alertas siguen funcionando dentro de la app. No hace falta recompilar el APK.
+
+**Prueba rápida** (con el secreto ya configurado): crea un anuncio de un docente para un estudiante con token y comprueba que le llega el aviso; `select status_code, content from net._http_response order by id desc limit 5;` muestra la respuesta de la función.

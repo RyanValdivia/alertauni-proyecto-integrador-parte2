@@ -10,7 +10,7 @@ AlertaUNI es una aplicación Android (Kotlin + Jetpack Compose) para que un **do
 | Actividad "Ejecución en segundo plano" | WorkManager y corrutinas | [`Actividad-Ejecucion-Segundo-Plano/`](Actividad-Ejecucion-Segundo-Plano) |
 | **Proyecto Parte 3** | Autoguardado de borradores, envío sin conexión con reintentos y sin duplicados, diagrama de BD | [`Parte3-Anuncios-Borradores-Offline/README.md`](Parte3-Anuncios-Borradores-Offline/README.md) |
 
-> **Estado de esta versión.** La app compila, tiene **49 pruebas unitarias en verde** y fue **probada en un emulador contra el Supabase real del equipo** (proyecto `scjqnfyziuzhogebsmnx`) con sesión real, incluido el inicio de sesión con Google: publicar, privados, envío sin conexión con la app cerrada, muro y comentarios en vivo, notificaciones, matrícula por código, archivar anuncios y activar/desactivar comentarios (capturas en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android)). Sin credenciales de Supabase la app arranca en **modo demo** (datos en memoria). Lo que **no** está hecho se detalla en [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas); lo principal: no existe un emisor de notificaciones push reales (FCM).
+> **Estado de esta versión.** La app compila, tiene **49 pruebas unitarias en verde** y fue **probada en un emulador contra el Supabase real del equipo** (proyecto `scjqnfyziuzhogebsmnx`) con sesión real, incluido el inicio de sesión con Google: publicar, privados, envío sin conexión con la app cerrada, muro y comentarios en vivo, notificaciones, matrícula por código, archivar anuncios y activar/desactivar comentarios (capturas en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android)). Sin credenciales de Supabase la app arranca en **modo demo** (datos en memoria). Lo que **no** está hecho se detalla en [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas); lo principal: el envío de **push reales (FCM)** está implementado pero requiere configurar la clave de servicio de Firebase (§4).
 
 ## Índice
 1. [Requisitos](#1-requisitos)
@@ -151,6 +151,7 @@ La app **no tiene API REST propia**: consume **Edge Functions de Supabase** con 
 | `service-find-course-catalog`, `service-course-enroll`, `service-course-student` | buscar por código, matricularse, estudiantes de un curso |
 | `service-comments`, `service-comment-add`, `service-comment-add-private` | comentarios |
 | `service-notifications`, `service-notification-read`, `service-notification-delete` | centro de alertas |
+| `service-push-send` | envía el push FCM de una notificación (lo invoca el *trigger* de la base con un secreto compartido; no lo llama la app) |
 
 **Esquema real** (proyecto de Supabase del equipo, ids enteros): `user_profile`, `course_catalog`, `student_enrollment`, `post`, `comment`, `notification` (+ vistas). Las migraciones **aditivas** `0005_adapt_deployed_schema.sql` (columnas nuevas, `notification` con su *trigger*, RLS, política y publicación Realtime sobre `post`, índice único `client_id`) y `0006_post_archived.sql` (`post.archived`) ya están aplicadas en ese proyecto. Las migraciones antiguas del equipo (`profile`/`post` con uuid) quedaron en `AlertaUNI/supabase/legacy_migrations/` porque **no** corresponden a la base real. El esquema base no está en un archivo SQL del repo.
 
@@ -160,9 +161,9 @@ La app **no tiene API REST propia**: consume **Edge Functions de Supabase** con 
 
 **Inicio de sesión con Google.** Activado en Authentication → Providers → Google con el Client ID web de `local.properties` y *Skip nonce checks* (la app pide el token sin nonce). En Google Cloud debe existir además un cliente Android con el paquete `com.erns.alertauni` y el SHA-1 de la clave de firma usada.
 
-**Firebase Cloud Messaging.** La app implementa la *recepción* (`MiFirebaseService`) y el registro del token. El *trigger* de la base crea la notificación (visible en el centro de alertas), pero **no hay ningún componente que envíe pushes reales** a los dispositivos; para demostración existe `DemoPushNotificationWorker`.
+**Notificaciones push (FCM).** La app recibe pushes de tipo *datos* (`title`, `summary`, `postId`, `courseCode`, `notificationId`), muestra el aviso y al tocarlo abre el anuncio. El envío está implementado en el servidor: al insertarse una fila en `notification`, un *trigger* (`0007_push_on_notification.sql`, con `pg_net`) llama a la función `service-push-send`, que envía el push FCM v1 al `fcm_token` del destinatario y descarta los tokens inválidos. El trigger y la función ya están desplegados y probados; **para que el push llegue al teléfono falta un secreto que no está en el repositorio**: la clave de la cuenta de servicio de Firebase, en el secreto `FCM_SERVICE_ACCOUNT` de las Edge Functions (Firebase Console → Configuración del proyecto → Cuentas de servicio → «Generar nueva clave privada»; debe ser del mismo proyecto Firebase cuyo `google-services.json` usa el APK). Sin él, la función responde `skipped: no_credentials` y no pasa nada; la alerta sigue apareciendo en el centro de alertas. No hace falta recompilar la app.
 
-**Pruebas del backend** (`AlertaUNI/supabase/tests/`): `db_test.mjs` (migración, *triggers* y RLS sobre un Postgres local, 28 comprobaciones), `fn_test.ts` (lógica de las funciones) y `deno check` de los tipos. Además se ejecutó, contra el proyecto real y con usuarios temporales ya eliminados, una batería de 62 llamadas a las funciones, 5 de Realtime y 17 de `service-post-update`.
+**Pruebas del backend** (`AlertaUNI/supabase/tests/`): `fcm_test.ts` (firma del JWT, mensaje FCM y descarte de tokens), `db_test.mjs` (migración, *triggers* y RLS sobre un Postgres local, 28 comprobaciones), `fn_test.ts` (lógica de las funciones) y `deno check` de los tipos. Además se ejecutó, contra el proyecto real y con usuarios temporales ya eliminados, una batería de 62 llamadas a las funciones, 5 de Realtime y 17 de `service-post-update`.
 
 > **Backend del docente (`Backend/supabase/`).** Es la copia original entregada por el docente (11 funciones sobre un esquema `user_profile`/`student`/`professor`). Las funciones **desplegadas hoy en el proyecto son las de `AlertaUNI/supabase/functions`**, no estas.
 
@@ -303,7 +304,7 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 - **Sincronización:** `SyncNotificationsWorker` (periódico cada 15 min con red + una al iniciar) refresca el centro desde `service-notifications`; reintenta con backoff y se rinde tras 3 intentos.
 - **Registro del token:** `RegisterFcmTokenWorker` envía el token a `service-update-fcm-token` con reintento hasta lograrlo (`onNewToken` y tras el login).
 - **Navegación al anuncio:** la notificación lleva un `PendingIntent` a `MainActivity` con `extra_post_id`; `MainActivity` lo captura (app cerrada o abierta), `MainMenuScreen` navega al muro y abre ese anuncio. Lo mismo ocurre al tocar una alerta del centro de notificaciones (`onOpenPost`). *No se ejecutó en el emulador.*
-- **Push de demostración:** `DemoPushNotificationWorker` simula, con WorkManager y aunque la app esté cerrada, la llegada de la notificación de un anuncio de `DemoStore`. **No es un push real de FCM**; no existe emisor real en el repo.
+- **Push de demostración:** `DemoPushNotificationWorker` simula, con WorkManager y aunque la app esté cerrada, la llegada de la notificación de un anuncio de `DemoStore`. **No es un push real de FCM** (el real lo envía `service-push-send`, §4).
 
 ### 7.10 Código sin uso
 `navigation/AppNavigation.kt` y `screen/home/*` (flujo alterno, sin uso en el flujo principal), `data/model/ChatMessage*.kt` + `ChatApiService`, `data/remote/AuthInterceptor`/`FirebaseTokenProvider`, `security/*`, y los paquetes generados de Firebase Data Connect en `src/main/kotlin`. Se conservan del proyecto base; ninguno interviene en el flujo actual.
@@ -359,7 +360,7 @@ Lista de verificación del enunciado (`CONT3 2026B IDNP_PROY03_ENUNCIADO.pdf`). 
 | 13 | Liberación de recursos al salir de comentarios | ✅ Implementado | `DisposableEffect` + cancelación del `Job` y `onCleared()` |
 | 14 | Descarga de anuncios tras iniciar sesión | ✅ Implementado | `prefetchPosts()` en el login (§7.1) |
 | 15 | Descarga de comentarios al ingresar a su interfaz | ✅ Implementado | `PostCommentViewModel.init` |
-| 16 | Notificaciones de nuevos anuncios | 🟡 Parcial | El *trigger* crea la notificación y el centro de alertas la muestra (probado). **Falta el emisor de pushes FCM reales**, necesarios para recibirlas con la app cerrada |
+| 16 | Notificaciones de nuevos anuncios | 🟡 Implementado; falta la credencial para el push real | El *trigger* crea la notificación, el centro de alertas la muestra y `service-push-send` envía el push FCM (probado hasta la llamada a Firebase). Para recibirlo con la app cerrada hay que configurar `FCM_SERVICE_ACCOUNT` (§4) |
 | 17 | Notificaciones con título y resumen | ✅ Implementado | `NotificationSummaryFormatter` (título + resumen ≤110 caracteres), con pruebas unitarias |
 | 18 | Navegación al anuncio desde la notificación | ✅ Implementado | Probado desde el centro de alertas; el `PendingIntent` de la notificación del sistema no se probó con un push real |
 | 19 | Buenas prácticas y mecanismos técnicos | ✅ Mayormente | ViewModel, `LaunchedEffect`/`DisposableEffect`, corrutinas con *dispatchers*, WorkManager y Room |
@@ -369,7 +370,7 @@ Funciones adicionales pedidas por el equipo: **Archivados** y **activar/desactiv
 Parte 3, §3.2 y §3.3 y entregable de diagrama de BD: ver [`Parte3-Anuncios-Borradores-Offline/README.md`](Parte3-Anuncios-Borradores-Offline/README.md).
 
 ## 11. Limitaciones conocidas
-- **No hay emisor de notificaciones push reales (FCM):** las alertas se crean en la base y se sincronizan al abrir la app o cada 15 min, pero no se envía un push al dispositivo. Haría falta una cuenta de servicio de Firebase y un envío desde el servidor. En el emulador el token FCM no se obtiene porque `google-services.json` es ficticio.
+- **El push real depende de un secreto que no está configurado:** el emisor (trigger + `service-push-send`) está desplegado, pero sin `FCM_SERVICE_ACCOUNT` (clave de cuenta de servicio de Firebase) no se envía nada al teléfono; las alertas se ven al abrir la app o cada 15 min. Además el APK debe compilarse con el `google-services.json` real (el ficticio no obtiene token FCM).
 - Los comentarios se actualizan por sondeo (4 s), no por Realtime; archivar o cambiar los comentarios de un anuncio no se propaga en vivo al muro de otros usuarios hasta que se refresca.
 - La sesión **no se recuerda** al cerrar la app («Recordar cuenta» no restaura la sesión).
 - Un estudiante ve el botón «+» de crear anuncio, pero el servidor lo rechaza (403); la interfaz no lo oculta.
