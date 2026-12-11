@@ -5,7 +5,8 @@ Esquema objetivo (ya existe en el proyecto): `user_profile`, `course_catalog`, `
 | Carpeta | Contenido |
 |---|---|
 | `migrations/0005_adapt_deployed_schema.sql` | Migración **aditiva e idempotente** sobre ese esquema: columnas nuevas, tabla `notification` + trigger, RLS, política Realtime y publicación Realtime de `post` |
-| `functions/` | 18 Edge Functions (`service-*`) y utilidades compartidas en `_shared/` |
+| `migrations/0006_post_archived.sql` | Columna `post.archived` (anuncios archivados) |
+| `functions/` | 19 Edge Functions (`service-*`) y utilidades compartidas en `_shared/` |
 | `legacy_migrations/` | Migraciones antiguas del equipo (esquema `profile`/`post` con uuid) que **no** corresponden a la base desplegada |
 
 ## Aplicar (una sola vez, con el proyecto enlazado)

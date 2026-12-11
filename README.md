@@ -10,7 +10,7 @@ AlertaUNI es una aplicación Android (Kotlin + Jetpack Compose) para que un **do
 | Actividad "Ejecución en segundo plano" | WorkManager y corrutinas | [`Actividad-Ejecucion-Segundo-Plano/`](Actividad-Ejecucion-Segundo-Plano) |
 | **Proyecto Parte 3** | Autoguardado de borradores, envío sin conexión con reintentos y sin duplicados, diagrama de BD | [`Parte3-Anuncios-Borradores-Offline/README.md`](Parte3-Anuncios-Borradores-Offline/README.md) |
 
-> **Alcance honesto de esta versión.** La app compila y sus **23 pruebas unitarias pasan** (verificado tras integrar el trabajo de todo el equipo). El comportamiento en pantalla se probó **en modo demo** (datos en memoria, sin backend) para lo hecho en la Parte 3 (borradores, buzón de salida, privados). Lo incorporado después por los demás integrantes (tiempo real, notificaciones con navegación, menú de cuenta, contactos del estudiante, cursos) **se documenta a partir del código y de sus pruebas unitarias, sin haberlo ejecutado en el emulador**. La app conserva el código de red contra Supabase, pero **no se ha ejecutado contra un Supabase real**. Los apartados [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas) detallan qué está terminado, qué es parcial y qué falta.
+> **Estado de esta versión.** La app compila, tiene **42 pruebas unitarias en verde** y fue **probada en un emulador contra el Supabase real del equipo** (proyecto `scjqnfyziuzhogebsmnx`) con sesión real, incluido el inicio de sesión con Google: publicar, privados, envío sin conexión con la app cerrada, muro y comentarios en vivo, notificaciones, matrícula por código, archivar anuncios y activar/desactivar comentarios (capturas en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android)). Sin credenciales de Supabase la app arranca en **modo demo** (datos en memoria). Lo que **no** está hecho se detalla en [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas); lo principal: no existe un emisor de notificaciones push reales (FCM).
 
 ## Índice
 1. [Requisitos](#1-requisitos)
@@ -129,44 +129,42 @@ Salida: `app/build/outputs/apk/release/`. **No hay `signingConfig`** en el proye
 .\gradlew.bat :app:testDebugUnitTest         # pruebas unitarias
 .\gradlew.bat :app:connectedDebugAndroidTest # instrumentadas (requieren dispositivo)
 ```
-Hay 6 clases de pruebas unitarias con **23 pruebas, todas en verde** (verificado con `:app:testDebugUnitTest`): `PostAuthorizationTest`, `PostOrderingTest`, `TestAccountsCatalogTest`, `CourseFilterTest`, `NotificationSummaryFormatterTest` y la plantilla `ExampleUnitTest`. No hay pruebas de UI (solo la plantilla `ExampleInstrumentedTest`). Lo demás se verificó manualmente en el emulador (ver §9).
+Hay **42 pruebas unitarias, todas en verde** (`:app:testDebugUnitTest`): `PostAuthorizationTest`, `PostOrderingTest`, `TestAccountsCatalogTest`, `CourseFilterTest`, `NotificationSummaryFormatterTest`, `BackendContractTest` (respuestas reales del servidor), `CommentMergeTest`, `ArchivedFilterTest` y la plantilla `ExampleUnitTest`. No hay pruebas de UI (solo la plantilla `ExampleInstrumentedTest`). Lo demás se verificó manualmente en el emulador (ver §9).
 
-### 3.4 Ejecutar contra un backend real (no verificado)
-1. Completar `local.properties` (§2.3) y colocar el `google-services.json` real.
-2. En `data/di/RepositoryModule.kt` cambiar cada `@Binds` de `Fake…` a su `…Impl` (`PostRepositoryImpl`, `AuthRepositoryImpl`, `AccountRepositoryImpl`, `CourseRepositoryImpl`, `StudentRepositoryImpl`, `ContactRepositoryImpl`, `AnnounceRepositoryImpl`, `NotificationRepositoryImpl`). `CommentRepository` **ya está enlazado a `CommentRepositoryImpl`** (red real): en modo demo los comentarios intentan llamar a Supabase con URL vacía y no cargan.
-3. Iniciar sesión con **Autenticación con Google**.
+### 3.4 Ejecutar contra el backend real (Supabase)
+1. Crear `AlertaUNI/local.properties` con `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `GOOGLE_WEB_CLIENT_ID` (§2.3). **Con esas claves presentes la app usa el backend real; sin ellas usa el modo demo** (`data/di/RepositoryModule.kt` elige al arrancar). Ya no hay que editar código.
+2. Tener el backend aplicado (migraciones y funciones, ver [`AlertaUNI/supabase/README.md`](AlertaUNI/supabase/README.md)) y el proveedor Google activado en Supabase (§4).
+3. Iniciar sesión con **Continuar con Google**. En builds **debug** con backend configurado existe además una tarjeta «ACCESO DE PRUEBAS (SOLO DEBUG)» para entrar con correo y contraseña de Supabase Auth; **no existe en release**.
 
 ## 4. Backend (Supabase) y servicios externos
 
-La app **no tiene API REST propia**: consume **Edge Functions de Supabase** con `supabaseClient.functions.invoke(...)`. Los nombres están centralizados en `data/remote/api/ApiConstants.kt`:
+La app **no tiene API REST propia**: consume **Edge Functions de Supabase** con `supabaseClient.functions.invoke(...)`; los nombres están en `data/remote/api/ApiConstants.kt`. El código del servidor y sus pruebas viven en [`AlertaUNI/supabase/`](AlertaUNI/supabase) (instrucciones de despliegue en su `README.md`).
 
-| Constante | Función | Usada para |
-|---|---|---|
-| `service-check-profile`, `service-update-profile`, `service-create-account` | perfil | login / elección de rol |
-| `service-update-fcm-token` | token FCM | registrar el dispositivo |
-| `service-posts`, `service-post-add`, `service-post-private-add` | anuncios | listar, crear público, crear privado |
-| `service-course-catalog` | cursos | catálogo (docente) |
-| `service-comments`, `service-comment-add`, `service-comment-add-private` | comentarios | listar / crear |
-| `service-student-enrollment`, `service-find-course-catalog`, `service-course-enroll`, `service-course-student` | cursos y contactos | cursos del estudiante, buscar por código, inscribirse, estudiantes de un curso |
-| `service-notifications`, `service-notification-read`, `service-notification-delete` | alertas | centro de notificaciones |
+| Función | Uso |
+|---|---|
+| `service-check-profile`, `service-update-profile`, `service-create-account` | perfil y rol (primer inicio de sesión) |
+| `service-update-fcm-token` | guardar el token FCM del dispositivo |
+| `service-posts` | anuncios del usuario (con `{post_id}` devuelve uno solo) |
+| `service-post-add`, `service-post-private-add` | crear anuncio público / privado (idempotentes por `client_id`) |
+| `service-post-update` | **docente**: archivar/desarchivar y activar/desactivar comentarios |
+| `service-course-catalog`, `service-student-enrollment` | cursos del usuario |
+| `service-find-course-catalog`, `service-course-enroll`, `service-course-student` | buscar por código, matricularse, estudiantes de un curso |
+| `service-comments`, `service-comment-add`, `service-comment-add-private` | comentarios |
+| `service-notifications`, `service-notification-read`, `service-notification-delete` | centro de alertas |
 
-Dónde está el código del servidor:
+**Esquema real** (proyecto de Supabase del equipo, ids enteros): `user_profile`, `course_catalog`, `student_enrollment`, `post`, `comment`, `notification` (+ vistas). Las migraciones **aditivas** `0005_adapt_deployed_schema.sql` (columnas nuevas, `notification` con su *trigger*, RLS, política y publicación Realtime sobre `post`, índice único `client_id`) y `0006_post_archived.sql` (`post.archived`) ya están aplicadas en ese proyecto. Las migraciones antiguas del equipo (`profile`/`post` con uuid) quedaron en `AlertaUNI/supabase/legacy_migrations/` porque **no** corresponden a la base real. El esquema base no está en un archivo SQL del repo.
 
-| Carpeta | Contenido | Origen |
-|---|---|---|
-| `Backend/supabase/functions/` | 11 funciones del **backend del docente** (Deno/TypeScript) + `_shared/` (`auth.ts`, `auth2.ts`, `tools.ts`), `config.toml` (`project_id`, `verify_jwt = false` por función) | Entregado por el docente |
-| `AlertaUNI/supabase/functions/` | 18 funciones: las anteriores más `course-enroll`, `student-enrollment`, `update-fcm-token`, `notifications`, `notification-read/delete`, `comment-add-private` | Del equipo |
-| `AlertaUNI/supabase/migrations/` | `0001_init.sql`, `0002_fcm_token.sql`, `0003_notifications.sql`, `0004_test_accounts_seed.sql` | Del equipo |
+**Seguridad.** Las funciones validan el JWT del usuario y acceden con la *service role* aplicando las reglas de rol en el servidor (solo el docente publica/archiva; los privados solo los ve su destinatario y el docente; se comprueba la matrícula). RLS está activado en todas las tablas y vistas, de modo que la *anon key* sola no lee ni escribe datos. `verify_jwt` está desactivado en el gateway porque cada función valida el token.
 
-> **Inconsistencia a tener en cuenta:** las migraciones del equipo definen tablas `profile`, `course_catalog`, `enrollment`, `post`, `comment`, `notification`, mientras que las funciones del docente consultan `user_profile`, `student`, `professor`, `student_enrollment`, etc. (esquema de [`Docs/Modelo base datos.png`](Docs/Modelo%20base%20datos.png)). El diagrama de este README usa el esquema del docente (el realmente desplegado según sus funciones). Las migraciones `000x` fueron "deducidas de los modelos Kotlin" y no se ejecutaron en esta entrega.
+**Supabase Realtime.** `post` está en la publicación `supabase_realtime`; una política RLS hace que cada usuario reciba solo los anuncios que le corresponden. La app usa el evento solo como aviso y pide el anuncio completo a `service-posts`.
 
-Despliegue de funciones (CLI de Supabase, **no ejecutado aquí**): `supabase functions deploy <nombre>` dentro de la carpeta que contiene `supabase/`. La función `service-posts` llama a la RPC `get_posts_fun(course_ids, receiver_sender)`, que filtra los anuncios privados en el servidor.
+**Inicio de sesión con Google.** Activado en Authentication → Providers → Google con el Client ID web de `local.properties` y *Skip nonce checks* (la app pide el token sin nonce). En Google Cloud debe existir además un cliente Android con el paquete `com.erns.alertauni` y el SHA-1 de la clave de firma usada.
 
-**Supabase Realtime:** `SupabaseModule` instala `Realtime`; el muro se suscribe a las inserciones de la tabla `post` (§7.2). Requiere que Realtime esté habilitado para esa tabla en el proyecto (no verificado).
+**Firebase Cloud Messaging.** La app implementa la *recepción* (`MiFirebaseService`) y el registro del token. El *trigger* de la base crea la notificación (visible en el centro de alertas), pero **no hay ningún componente que envíe pushes reales** a los dispositivos; para demostración existe `DemoPushNotificationWorker`.
 
-**Cuentas de prueba en el backend:** la migración `AlertaUNI/supabase/migrations/0004_test_accounts_seed.sql` siembra las cuentas del enunciado (no se ejecutó en esta verificación).
+**Pruebas del backend** (`AlertaUNI/supabase/tests/`): `db_test.mjs` (migración, *triggers* y RLS sobre un Postgres local, 28 comprobaciones), `fn_test.ts` (lógica de las funciones) y `deno check` de los tipos. Además se ejecutó, contra el proyecto real y con usuarios temporales ya eliminados, una batería de 62 llamadas a las funciones, 5 de Realtime y 17 de `service-post-update`.
 
-**Firebase Cloud Messaging:** la app implementa la *recepción* (`MiFirebaseService`) y el registro del token. **No hay en el repositorio ningún componente que envíe pushes reales**; para demostración existe `DemoPushNotificationWorker`, que simula la llegada de un push (§7.9).
+> **Backend del docente (`Backend/supabase/`).** Es la copia original entregada por el docente (11 funciones sobre un esquema `user_profile`/`student`/`professor`). Las funciones **desplegadas hoy en el proyecto son las de `AlertaUNI/supabase/functions`**, no estas.
 
 ## 5. Arquitectura y tecnologías
 
@@ -249,6 +247,8 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 - **Orden:** los anuncios más recientes primero (`common/PostOrdering.sortNewestFirst`, con pruebas `PostOrderingTest`); la fecha del servidor llega como texto y se normaliza para ordenar.
 - **Feedback:** *snackbars* «Anuncio en cola: se publicará cuando haya conexión» y «Anuncio publicado» (este último al confirmar el servidor).
 - **Actualización automática del muro:** mientras el muro está visible, `PostViewModel.startRealtimeUpdates()` recolecta `PostRepository.observeNewAnnouncements()`. En el backend real es una suscripción **Supabase Realtime** a las inserciones de la tabla `post` (`PostDataSource.observeNewPostsRealtime`, un `callbackFlow` que desuscribe el canal al cerrarse); cada anuncio nuevo se fusiona (`PostOrdering.mergeAnnouncement`) sin volver a descargar la lista. Se detiene con `stopRealtimeUpdates()` y en `onCleared()`. Además se refresca cuando el buzón de salida confirma un envío propio. La variante demo emite los anuncios desde `FakePostRepository`. *No se ejecutó contra Realtime real.*
+- **Archivados:** el docente puede archivar/desarchivar un anuncio desde su detalle («Archivar anuncio»). Los archivados salen del muro normal (Todos/Públicos/Privados) y se consultan en el filtro **Archivados** (también para el estudiante, solo lectura); llevan la etiqueta ARCHIVADO. El estado vive en el servidor (`post.archived`, función `service-post-update`); la lógica del filtro está probada en `ArchivedFilterTest`.
+- **Comentarios activados/desactivados:** en el detalle, el docente tiene el interruptor «Permitir comentarios». El estudiante ve «Los comentarios de este anuncio están desactivados» (el servidor además rechaza comentar con 403 `COMMENTS_DISABLED`).
 - **Autorización de privados:** la regla de visibilidad está cubierta por `PostAuthorizationTest`.
 - **Pendiente:** no se verificó si un estudiante sigue viendo el botón «+» de crear anuncio.
 
@@ -278,6 +278,8 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 - **Archivos:** `screen/post/PostCommentScreen.kt`, `PostCommentViewModel.kt`; `CommentRepository(Impl)`, `CommentDataSource`.
 - **Descarga bajo demanda:** al abrir un anuncio se descargan **solo sus comentarios** (`service-comments`, parámetro `post_id`) en `Dispatchers.IO`. Se muestran en orden cronológico, con los nuevos al final (estilo mensajería), los propios a la derecha.
 - **Actualización automática:** `PostCommentScreen` registra un `DisposableEffect` que llama a `startObservingComments()` al entrar y `stopObservingComments()` al salir. El ViewModel ejecuta un **sondeo cada 4 s** (`delay(4000)` dentro de `viewModelScope`) que incorpora los comentarios nuevos; el `Job` se cancela al abandonar la pantalla y en `onCleared()`. **Es sondeo, no Supabase Realtime.**
+- **Comentarios desactivados:** `PostCommentViewModel` consulta `PostRepository.getPost` al abrir y en cada sondeo; si el docente desactiva los comentarios, el campo de texto se reemplaza por un aviso (y vuelve solo si los reactiva), conservando el historial.
+- **Mejoras del chat (tomadas del análisis de layouts del Examen 2):** chat centrado con ancho máximo de 720 dp, márgenes por *notch* y barra de navegación, la lista baja sola al llegar un mensaje, el texto escrito sobrevive a la rotación (`rememberSaveable`), Enter envía (`ImeAction.Send`), botón de enviar deshabilitado sin texto, en horizontal se oculta la barra inferior y la cabecera se compacta, `windowSoftInputMode=adjustResize`.
 - **Enviar:** `service-comment-add`; si el servidor confirma, el comentario se añade a la lista.
 - **Nota:** `CommentRepository` está enlazado a la implementación real; en modo demo sin backend los comentarios no cargan.
 
@@ -327,11 +329,13 @@ Fuentes Mermaid: `Parte3-Anuncios-Borradores-Offline/diagramas/*.mmd`.
 
 ## 9. Cuentas de prueba, modo demo y pruebas
 
-- **Cuentas obligatorias del enunciado:** docente `esuarezlo@unsa.edu.pe` y estudiante `esuarezlo@gmail.com`. Están disponibles **en el modo demo** (selector del login, comprobado por `TestAccountsCatalogTest`) y sembradas para el backend en `0004_test_accounts_seed.sql`. Su funcionamiento con Google Sign-In y el Supabase real **no se verificó**. Cuentas demo adicionales (estudiantes): `rvaldiviase@`, `jajra@`, `dhuacanij@` y `shanccom@unsa.edu.pe`.
-- **Modo demo** (`data/demo/`): `DemoStore` con cursos, estudiantes y 43 anuncios de ejemplo (públicos/privados, prioridades, fechas de agosto a octubre), comentarios y notificaciones en memoria. Los datos **se reinician al cerrar la app**; lo guardado en Room (borradores, buzón) **sí persiste**. `FakePostRepository.getPosts` imita al servidor: el docente ve todo; un estudiante, los públicos y los privados dirigidos a él.
-- **Pruebas manuales realizadas** (emulador `Pixel_36`): búsqueda/filtros/orden; publicar al curso y a un estudiante; borradores (guardar, reabrir, eliminar, persistir tras `force-stop`, aislamiento por cuenta); envío en modo avión y con la app cerrada (`am kill`); reintento automático al volver la red; prevención de duplicados con `drop_response`; privacidad docente/estudiante; migración Room 5→6 conservando notificaciones. Evidencia en `Parte3-Anuncios-Borradores-Offline/evidencias/` y `Actividad-Ejecucion-Segundo-Plano/evidencias/`.
-- **Pruebas automatizadas:** 23 pruebas unitarias en verde.
-- **No probado:** backend real, Realtime, notificaciones con navegación en el emulador, estado `FAILED` y botón Reintentar, reinicio del dispositivo.
+- **Cuentas del enunciado:** docente `esuarezlo@unsa.edu.pe` y estudiante `esuarezlo@gmail.com`. Existen como **perfiles precargados** en la base real (`user_profile`) y se enlazan solos a su usuario de Auth por correo en el primer inicio de sesión con Google. **Esas dos cuentas de Google no pudieron probarse** (son del docente); el inicio de sesión con Google se probó con otra cuenta real del equipo. En modo demo estas cuentas se eligen desde la tarjeta «CUENTAS DE PRUEBA» (`TestAccountsCatalogTest`).
+- **Cuenta nueva:** si el correo no tiene perfil, la app muestra «Información obtenida de Google» para elegir Docente/Estudiante y crea el perfil (`service-update-profile`). Un docente nuevo no ve cursos hasta que se le asigne uno en `course_catalog`; un estudiante se matricula con el **código de clase** (columna `course_catalog.class_code`).
+- **Modo demo** (`data/demo/`): datos en memoria (43 anuncios de ejemplo, cursos, estudiantes) cuando no hay credenciales; se reinician al cerrar la app, mientras que lo guardado en Room (borradores, buzón) persiste.
+- **Pruebas automatizadas:** **42 pruebas unitarias** en verde (`:app:testDebugUnitTest`): orden y autorización de anuncios, cuentas de prueba, filtro de cursos, filtro de archivados, resumen de notificaciones, fusión de comentarios y **contrato con respuestas reales del servidor** (`BackendContractTest`, fixtures en `app/src/test/resources/backend/`). Más las del backend (§4).
+- **Pruebas en el emulador contra el backend real** (`Pixel_36`), con capturas en `AlertaUNI/supabase/tests/evidencias-android/`: login (correo en debug y Google), publicar público y privado, envío en modo avión con cierre de la app y reintento automático (llegó una sola vez), privacidad entre estudiantes, alertas que abren el anuncio, comentarios en vivo sin duplicado, muro en vivo, matrícula por código, archivar y desarchivar, activar/desactivar comentarios (también en vivo) y modo horizontal. Los datos de prueba se eliminaron de la base al terminar.
+- **Pruebas anteriores en modo demo:** borradores (guardar, reabrir, persistir, aislamiento por cuenta), buzón de salida con `drop_response`, migración Room (evidencias en `Parte3-Anuncios-Borradores-Offline/evidencias/` y `Actividad-Ejecucion-Segundo-Plano/evidencias/`).
+- **No probado:** estado `FAILED` y botón Reintentar, reinicio del dispositivo, pruebas de interfaz automatizadas, push FCM real.
 
 ## 10. Estado de cumplimiento del enunciado (Parte 3)
 
@@ -339,39 +343,42 @@ Lista de verificación del enunciado (`CONT3 2026B IDNP_PROY03_ENUNCIADO.pdf`). 
 
 | N | Criterio | Estado | Detalle |
 |---|---|---|---|
-| 1 | Crear anuncios públicos y privados | ✅ Implementado (demo) | §7.3 |
-| 2 | Muro de anuncios del docente | ✅ Implementado (demo) | §7.2 |
-| 3 | Comentarios del docente | ✅ Implementado | Consulta y publicación (§7.6); en el backend real sin ejecutar |
-| 4 | Muro de anuncios del estudiante | ✅ Implementado (demo) | Mismo muro; privados filtrados por destinatario |
-| 5 | Comentarios del estudiante | ✅ Implementado | Igual que el 3 |
-| 6 | Visualización de cursos registrados | ✅ Implementado | §7.7 (filtros probados con `CourseFilterTest`) |
-| 7 | Actualización automática del muro | 🟡 Implementado, sin verificar en vivo | Suscripción Supabase Realtime + fusión incremental (§7.2); no ejecutada contra Realtime real |
+| 1 | Crear anuncios públicos y privados | ✅ Implementado y probado con el backend real | §7.3 |
+| 2 | Muro de anuncios del docente | ✅ Implementado y probado con el backend real | §7.2 (incluye Archivados) |
+| 3 | Comentarios del docente | ✅ Implementado y probado con el backend real | Consulta, publicación y activar/desactivar (§7.6) |
+| 4 | Muro de anuncios del estudiante | ✅ Implementado y probado con el backend real | Mismo muro; privados filtrados por destinatario |
+| 5 | Comentarios del estudiante | ✅ Implementado y probado con el backend real | Igual que el 3 |
+| 6 | Visualización de cursos registrados | ✅ Implementado y probado con el backend real | §7.7 (matrícula por código verificada) |
+| 7 | Actualización automática del muro | ✅ Implementado y probado con el backend real | Supabase Realtime + fusión incremental: el anuncio nuevo aparece sin recargar |
 | 8 | Guardado automático de borradores | ✅ Implementado | §7.4 |
-| 9 | Envío de anuncios sin conexión | ✅ Implementado (demo) | §7.5 |
-| 10 | Reintento automático de pendientes | ✅ Implementado (demo) | WorkManager + backoff |
-| 11 | Prevención de publicaciones duplicadas | ✅ Implementado (demo) | 3 capas; la 3.ª es por contenido |
-| 12 | Actualización automática de comentarios | 🟡 Implementado, sin verificar en vivo | Sondeo cada 4 s (§7.6), no Realtime |
+| 9 | Envío de anuncios sin conexión | ✅ Implementado y probado con el backend real | §7.5 |
+| 10 | Reintento automático de pendientes | ✅ Implementado y probado con el backend real | WorkManager + backoff; con la app cerrada |
+| 11 | Prevención de publicaciones duplicadas | ✅ Implementado y probado con el backend real | `client_id` único en el servidor (+ 2 capas locales) |
+| 12 | Actualización automática de comentarios | ✅ Implementado y probado con el backend real | Sondeo cada 4 s (§7.6), no Realtime |
 | 13 | Liberación de recursos al salir de comentarios | ✅ Implementado | `DisposableEffect` + cancelación del `Job` y `onCleared()` |
 | 14 | Descarga de anuncios tras iniciar sesión | ✅ Implementado | `prefetchPosts()` en el login (§7.1) |
 | 15 | Descarga de comentarios al ingresar a su interfaz | ✅ Implementado | `PostCommentViewModel.init` |
-| 16 | Notificaciones de nuevos anuncios | 🟡 Parcial | Recepción FCM, Room, centro de alertas, sync y push simulado; **no hay emisor real de push** y no se probó de extremo a extremo |
+| 16 | Notificaciones de nuevos anuncios | 🟡 Parcial | El *trigger* crea la notificación y el centro de alertas la muestra (probado). **Falta el emisor de pushes FCM reales**, necesarios para recibirlas con la app cerrada |
 | 17 | Notificaciones con título y resumen | ✅ Implementado | `NotificationSummaryFormatter` (título + resumen ≤110 caracteres), con pruebas unitarias |
-| 18 | Navegación al anuncio desde la notificación | 🟡 Implementado, sin verificar en el emulador | `PendingIntent` con `postId` (§7.9) |
+| 18 | Navegación al anuncio desde la notificación | ✅ Implementado | Probado desde el centro de alertas; el `PendingIntent` de la notificación del sistema no se probó con un push real |
 | 19 | Buenas prácticas y mecanismos técnicos | ✅ Mayormente | ViewModel, `LaunchedEffect`/`DisposableEffect`, corrutinas con *dispatchers*, WorkManager y Room |
+
+Funciones adicionales pedidas por el equipo: **Archivados** y **activar/desactivar comentarios** (§7.2), probadas con el backend real.
 
 Parte 3, §3.2 y §3.3 y entregable de diagrama de BD: ver [`Parte3-Anuncios-Borradores-Offline/README.md`](Parte3-Anuncios-Borradores-Offline/README.md).
 
 ## 11. Limitaciones conocidas
-- Lo hecho en la Parte 3 se probó en modo demo; el tiempo real, las notificaciones con navegación, el menú de cuenta y las pantallas rediseñadas por el resto del equipo **no se ejecutaron en el emulador** para este README, y nada se ejecutó contra un Supabase real.
-- Los comentarios se actualizan por sondeo (4 s), no por Realtime. `CommentRepository` usa la red real incluso en modo demo.
-- Sin emisor de notificaciones push reales en el repo; en el emulador el token FCM no se obtiene porque `google-services.json` es ficticio. `DemoPushNotificationWorker` solo simula la llegada.
-- La prioridad del anuncio no se guarda en el servidor del docente.
-- La fecha de los anuncios solo trae día en el backend real (sin hora).
-- No se verificó que un estudiante no pueda crear anuncios (el botón «+» no comprueba el rol en la UI revisada).
+- **No hay emisor de notificaciones push reales (FCM):** las alertas se crean en la base y se sincronizan al abrir la app o cada 15 min, pero no se envía un push al dispositivo. Haría falta una cuenta de servicio de Firebase y un envío desde el servidor. En el emulador el token FCM no se obtiene porque `google-services.json` es ficticio.
+- Los comentarios se actualizan por sondeo (4 s), no por Realtime; archivar o cambiar los comentarios de un anuncio no se propaga en vivo al muro de otros usuarios hasta que se refresca.
+- La sesión **no se recuerda** al cerrar la app («Recordar cuenta» no restaura la sesión).
+- Un estudiante ve el botón «+» de crear anuncio, pero el servidor lo rechaza (403); la interfaz no lo oculta.
+- «Permitir comentarios» solo se puede cambiar **después** de publicar (no en el formulario de creación).
+- La prioridad se guarda como ALTA/MEDIA/BAJA en la base y se traduce a high/medium/low.
+- Las cuentas obligatorias del enunciado (`esuarezlo@…`) no se probaron con Google real.
+- El esquema base de la base de datos no está versionado como SQL en el repositorio (solo las migraciones aditivas `0005` y `0006`).
+- `.env` está versionado en la raíz con la URL y las claves de Supabase y un **token de administración que debe revocarse**.
 - `gradle.properties` y `gradle-daemon-jvm.properties` exigen JDK 22 en una ruta concreta de Windows (§1).
-- `usesCleartextTraffic="true"` y `network_security_config` con IP locales de desarrollo.
-- APK de release sin firmar; no hay pruebas de interfaz.
-- Las migraciones SQL del equipo no coinciden con el esquema del docente (§4).
+- `usesCleartextTraffic="true"` y `network_security_config` con IP locales de desarrollo; APK de release sin firmar; no hay pruebas de interfaz automatizadas.
 
 ## 12. Evidencias (capturas)
 
