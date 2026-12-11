@@ -1,6 +1,7 @@
 package com.erns.alertauni.screen.common
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,7 +18,9 @@ fun SearchBoxComponent(
     userName: String,
     title: String,
     onSearchQueryChanged: (String) -> Unit = {},
-    trailingAction: @Composable () -> Unit = {}
+    trailingAction: @Composable () -> Unit = {},
+    /** Si se indica, la cabecera muestra una flecha de retroceso a la izquierda. */
+    onBack: (() -> Unit)? = null
 ) {
     var showSearch by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -25,6 +28,15 @@ fun SearchBoxComponent(
     AppSectionHeader(
         title = title,
         username = userName,
+        navigationIcon = onBack?.let { back ->
+            {
+                HeaderAction(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Regresar",
+                    onClick = back
+                )
+            }
+        },
         searchOpen = showSearch,
         searchQuery = query,
         searchPlaceholder = "Buscar...",

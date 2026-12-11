@@ -16,5 +16,6 @@ data class DraftEntity(
     val priority: String = "medium",
     val title: String = "",
     val content: String = "",
+    val allowComments: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis()
 )

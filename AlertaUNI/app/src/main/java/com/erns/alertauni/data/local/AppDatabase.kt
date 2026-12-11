@@ -11,7 +11,7 @@ import com.erns.alertauni.data.model.NotificacionEntity
 import com.erns.alertauni.data.model.PendingPostEntity
 
 // Incrementa versión a 7 para agregar la columna postId en notificaciones sin perder datos
-@Database(entities = [NotificacionEntity::class, DraftEntity::class, PendingPostEntity::class], version = 7, exportSchema = false)
+@Database(entities = [NotificacionEntity::class, DraftEntity::class, PendingPostEntity::class], version = 8, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun notificacionDao(): NotificacionDao
     abstract fun draftDao(): DraftDao
@@ -40,6 +40,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Migración 7 -> 8: "permitir comentarios" al crear un anuncio (borradores y buzón de salida)
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `drafts` ADD COLUMN `allowComments` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `pending_posts` ADD COLUMN `allowComments` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         @JvmStatic
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -49,7 +57,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "notificaciones-db"
                 )
                     // Aplica migraciones 5->6 (buzón) y 6->7 (postId en notificaciones) conservando datos previos
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

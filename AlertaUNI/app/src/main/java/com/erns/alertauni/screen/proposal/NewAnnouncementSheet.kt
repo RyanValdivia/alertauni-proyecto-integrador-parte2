@@ -260,8 +260,8 @@ fun NewAnnouncementSheet(
     onFlushDraft: (com.erns.alertauni.data.model.DraftEntity) -> Unit = {},
     onDeleteDraft: (Long) -> Unit = {},
     onDismiss: () -> Unit,
-    onPublishCourse: (CatalogCourseEntity, String, String, String) -> Unit,
-    onPublishStudent: (CatalogCourseEntity, StudentEntity, String, String, String) -> Unit
+    onPublishCourse: (CatalogCourseEntity, String, String, String, Boolean) -> Unit,
+    onPublishStudent: (CatalogCourseEntity, StudentEntity, String, String, String, Boolean) -> Unit
 ) {
     val draftStudent = draft?.takeIf { it.audience == "STUDENT" && it.studentId != null }?.let {
         StudentEntity(it.courseId, it.studentId!!, "", it.studentFirstname.orEmpty(), it.studentSurname.orEmpty(), "")
@@ -273,6 +273,7 @@ fun NewAnnouncementSheet(
     }
     var student by remember { mutableStateOf(startStudent) }
     var priority by remember { mutableStateOf(draft?.priority ?: "medium") }
+    var allowComments by remember { mutableStateOf(draft?.allowComments ?: true) }
     var title by remember { mutableStateOf(draft?.title ?: "") }
     var content by remember { mutableStateOf(draft?.content ?: "") }
     var query by remember { mutableStateOf(startStudent?.let { "${it.firstname} ${it.surname}" } ?: "") }
@@ -285,7 +286,7 @@ fun NewAnnouncementSheet(
     var draftId by remember { mutableStateOf(draft?.id ?: 0L) }
     var published by remember { mutableStateOf(false) }
     var autosaveLabel by remember { mutableStateOf("") }
-    fun snapshot() = listOf(course?.id, audience, student?.student_id, priority, title, content).joinToString("|")
+    fun snapshot() = listOf(course?.id, audience, student?.student_id, priority, title, content, allowComments).joinToString("|")
     var lastSaved by remember { mutableStateOf(if (draft != null) snapshot() else "") }
     fun currentDraft(): com.erns.alertauni.data.model.DraftEntity? =
         if (course == null || (title.isBlank() && content.isBlank())) null
@@ -293,11 +294,12 @@ fun NewAnnouncementSheet(
             id = draftId, ownerKey = "", courseId = course!!.id,
             audience = if (audience == Audience.STUDENT) "STUDENT" else "COURSE",
             studentId = student?.student_id, studentFirstname = student?.firstname,
-            studentSurname = student?.surname, priority = priority, title = title, content = content
+            studentSurname = student?.surname, priority = priority, title = title, content = content,
+            allowComments = allowComments
         )
 
     // Debounce: LaunchedEffect se reinicia con cada cambio, asi solo guarda cuando el docente deja de escribir.
-    LaunchedEffect(course, audience, student, priority, title, content) {
+    LaunchedEffect(course, audience, student, priority, title, content, allowComments) {
         if (published) return@LaunchedEffect
         val d = currentDraft() ?: return@LaunchedEffect
         if (snapshot() == lastSaved) return@LaunchedEffect
@@ -533,6 +535,18 @@ fun NewAnnouncementSheet(
             // 5. Prioridad
             PriorityChips(priority) { priority = it }
 
+            // 5b. Comentarios: el docente decide si los estudiantes podran comentar este anuncio
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Permitir comentarios", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = SectionLabelColor)
+                    Text(
+                        if (allowComments) "Los estudiantes podrán comentar" else "Comentarios desactivados",
+                        fontSize = 12.sp, color = Color(0xFF64748B)
+                    )
+                }
+                androidx.compose.material3.Switch(checked = allowComments, onCheckedChange = { allowComments = it })
+            }
+
             // 6. Resumen de destinatario (ultima verificacion antes de enviar)
             course?.let { c ->
                 val to = if (audience == Audience.COURSE) "a los estudiantes de ${c.courseCode}"
@@ -591,8 +605,8 @@ fun NewAnnouncementSheet(
                         // Ya no es borrador: pasa al buzon de salida (anuncio pendiente de envio).
                         published = true
                         if (draftId > 0) onDeleteDraft(draftId)
-                        if (audience == Audience.COURSE) onPublishCourse(c, priority, title, content)
-                        else onPublishStudent(c, student!!, priority, title, content)
+                        if (audience == Audience.COURSE) onPublishCourse(c, priority, title, content, allowComments)
+                        else onPublishStudent(c, student!!, priority, title, content, allowComments)
                     },
                     modifier = Modifier
                         .weight(1f)

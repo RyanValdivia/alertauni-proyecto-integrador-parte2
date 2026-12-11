@@ -110,8 +110,11 @@ fun TeacherContactScreen(
             onDeleteDraft = { draftVm.delete(it) },
             onDismiss = { showAddDialog.value = false },
             // Antes este caso cerraba el formulario sin enviar nada (anuncio perdido).
-            onPublishCourse = { c, pr, t, ct -> showAddDialog.value = false; catalogVm.sendPost(c.id, t, ct, pr) },
-            onPublishStudent = { c, s, pr, t, ct -> onClickNewPost(s.student_id, t, ct, pr) }
+            onPublishCourse = { c, pr, t, ct, ac -> showAddDialog.value = false; catalogVm.sendPost(c.id, t, ct, pr, ac) },
+            onPublishStudent = { c, s, pr, t, ct, ac ->
+                showAddDialog.value = false
+                viewModel.addPostPrivate(PostPrivateRequest(c.id, t, ct, s.student_id, ac, pr))
+            }
         )
     } else if (showAddDialog.value) {
         AddCommentPrivateDialog(

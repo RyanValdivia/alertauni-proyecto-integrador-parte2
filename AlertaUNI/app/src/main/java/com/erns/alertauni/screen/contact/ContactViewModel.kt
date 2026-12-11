@@ -90,7 +90,8 @@ class ContactViewModel @Inject constructor(
                 ?.let { "${it.firstname} ${it.surname}" }.orEmpty()
             outbox.enqueuePrivate(
                 postPrivateRequest.courseCatalogId, postPrivateRequest.receiverPrivate, name,
-                postPrivateRequest.title, postPrivateRequest.content, postPrivateRequest.priority
+                postPrivateRequest.title, postPrivateRequest.content, postPrivateRequest.priority,
+                postPrivateRequest.allowComments
             )
         }
     }

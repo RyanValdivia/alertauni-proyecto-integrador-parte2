@@ -56,6 +56,7 @@ import com.erns.alertauni.screen.common.SearchBoxComponent
 @Composable
 fun PostCommentScreen(
     viewModel: PostCommentViewModel = hiltViewModel(),
+    onBack: (() -> Unit)? = null,
 ) {
     val comments = viewModel.comments.collectAsState()
     val commentState = viewModel.commentState.collectAsState()
@@ -85,6 +86,7 @@ fun PostCommentScreen(
         comments = comments.value,
         commentState = commentState.value,
         allowComments = allowComments.value,
+        onBack = onBack,
         onClickAddComment = onClickAddComment
     )
 
@@ -97,6 +99,7 @@ fun CommentScreenLayout(
     comments: List<CommentEntity>,
     commentState: PostCommentViewModel.CommentState,
     allowComments: Boolean = true,
+    onBack: (() -> Unit)? = null,
     onClickAddComment: (String) -> Unit
 ) {
     // Con reverseLayout el indice 0 es el mensaje mas reciente (abajo).
@@ -109,7 +112,7 @@ fun CommentScreenLayout(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        SearchBoxComponent(username, title)
+        SearchBoxComponent(username, title, onBack = onBack)
 
         // En pantallas anchas (tableta, horizontal) el chat se centra con un ancho maximo
         // para que las lineas de texto sigan siendo legibles; respeta el notch lateral.

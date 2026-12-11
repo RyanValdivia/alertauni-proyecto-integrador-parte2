@@ -201,11 +201,12 @@ class PostViewModel @Inject constructor(
         courseCatalogId: String,
         titlePost: String,
         contentPost: String,
-        priority: String = "medium"
+        priority: String = "medium",
+        allowComments: Boolean = true
     ) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                outbox.enqueuePublic(courseCatalogId, titlePost, contentPost, priority)
+                outbox.enqueuePublic(courseCatalogId, titlePost, contentPost, priority, allowComments)
             }
             _postState.value = PostState.Queued
         }
@@ -218,11 +219,12 @@ class PostViewModel @Inject constructor(
         receiverName: String,
         titlePost: String,
         contentPost: String,
-        priority: String = "medium"
+        priority: String = "medium",
+        allowComments: Boolean = true
     ) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority)
+                outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority, allowComments)
             }
             _postState.value = PostState.Queued
         }

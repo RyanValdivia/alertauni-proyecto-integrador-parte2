@@ -48,22 +48,24 @@ class OutboxRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(): Flow<List<PendingPostEntity>> = flow { emit(owner()) }.flatMapLatest { dao.observe(it) }
 
-    suspend fun enqueuePublic(courseId: String, title: String, content: String, priority: String): String =
+    suspend fun enqueuePublic(
+        courseId: String, title: String, content: String, priority: String, allowComments: Boolean = true
+    ): String =
         enqueue(
             PendingPostEntity(
                 clientId = UUID.randomUUID().toString(), ownerKey = owner(), courseId = courseId,
-                audience = "COURSE", priority = priority, title = title, content = content
+                audience = "COURSE", priority = priority, title = title, content = content, allowComments = allowComments
             )
         )
 
     suspend fun enqueuePrivate(
         courseId: String, receiverId: String, receiverName: String,
-        title: String, content: String, priority: String
+        title: String, content: String, priority: String, allowComments: Boolean = true
     ): String = enqueue(
         PendingPostEntity(
             clientId = UUID.randomUUID().toString(), ownerKey = owner(), courseId = courseId,
             audience = "STUDENT", receiverId = receiverId, receiverName = receiverName,
-            priority = priority, title = title, content = content
+            priority = priority, title = title, content = content, allowComments = allowComments
         )
     )
 
@@ -102,11 +104,11 @@ class OutboxRepository @Inject constructor(
 
         val result: Result<Long?> = if (row.audience == "COURSE") {
             postRepository.sendPost(
-                PostRequest(row.courseId, row.title, row.content, is_private = false, allow_comments = true, priority = row.priority, client_id = row.clientId)
+                PostRequest(row.courseId, row.title, row.content, is_private = false, allow_comments = row.allowComments, priority = row.priority, client_id = row.clientId)
             ).map { it.post_id.toLong() }
         } else {
             announceRepository.addPostPrivate(
-                PostPrivateRequest(row.courseId, row.title, row.content, row.receiverId.orEmpty(), true, row.priority, row.clientId)
+                PostPrivateRequest(row.courseId, row.title, row.content, row.receiverId.orEmpty(), row.allowComments, row.priority, row.clientId)
             ).map { null }
         }
 

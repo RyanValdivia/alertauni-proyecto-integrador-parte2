@@ -21,6 +21,8 @@ data class PendingPostEntity(
     val priority: String = "medium",
     val title: String,
     val content: String,
+    /** El docente puede crear el anuncio con los comentarios desactivados. */
+    val allowComments: Boolean = true,
     val status: String = STATUS_PENDING,
     val attempts: Int = 0,
     val serverPostId: Long? = null,

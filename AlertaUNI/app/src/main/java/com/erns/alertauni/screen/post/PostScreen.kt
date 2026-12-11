@@ -147,20 +147,20 @@ fun PostScreen(
     val drafts by draftVm.drafts.collectAsStateWithLifecycle()
     val editingDraft = remember { mutableStateOf<com.erns.alertauni.data.model.DraftEntity?>(null) }
     val cForm = com.erns.alertauni.screen.proposal.ProposalConfig.cForm
-    val publishToStudent: (com.erns.alertauni.data.model.CatalogCourseEntity, com.erns.alertauni.data.model.StudentEntity, String, String, String) -> Unit =
-        { c, s, pr, t, ct ->
+    val publishToStudent: (com.erns.alertauni.data.model.CatalogCourseEntity, com.erns.alertauni.data.model.StudentEntity, String, String, String, Boolean) -> Unit =
+        { c, s, pr, t, ct, ac ->
             showAddDialog.value = false
             com.erns.alertauni.screen.proposal.ProposalConfig.cForm = null
             editingDraft.value?.let { draftVm.delete(it.id) }; editingDraft.value = null
             // Privado: mismo buzon de salida que el publico (guardado local + envio con reintento)
-            postViewModel.sendPrivatePost(c.id, s.student_id, "${s.firstname} ${s.surname}", t, ct, pr)
+            postViewModel.sendPrivatePost(c.id, s.student_id, "${s.firstname} ${s.surname}", t, ct, pr, ac)
         }
-    val publishToCourse: (com.erns.alertauni.data.model.CatalogCourseEntity, String, String, String) -> Unit =
-        { c, pr, t, ct ->
+    val publishToCourse: (com.erns.alertauni.data.model.CatalogCourseEntity, String, String, String, Boolean) -> Unit =
+        { c, pr, t, ct, ac ->
             showAddDialog.value = false
             com.erns.alertauni.screen.proposal.ProposalConfig.cForm = null
             editingDraft.value?.let { draftVm.delete(it.id) }; editingDraft.value = null
-            postViewModel.sendPost(c.id, t, ct, pr)
+            postViewModel.sendPost(c.id, t, ct, pr, ac)
         }
 
     val onClickFloatingActionButton: () -> Unit = {

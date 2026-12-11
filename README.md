@@ -10,7 +10,7 @@ AlertaUNI es una aplicación Android (Kotlin + Jetpack Compose) para que un **do
 | Actividad "Ejecución en segundo plano" | WorkManager y corrutinas | [`Actividad-Ejecucion-Segundo-Plano/`](Actividad-Ejecucion-Segundo-Plano) |
 | **Proyecto Parte 3** | Autoguardado de borradores, envío sin conexión con reintentos y sin duplicados, diagrama de BD | [`Parte3-Anuncios-Borradores-Offline/README.md`](Parte3-Anuncios-Borradores-Offline/README.md) |
 
-> **Estado de esta versión.** La app compila, tiene **42 pruebas unitarias en verde** y fue **probada en un emulador contra el Supabase real del equipo** (proyecto `scjqnfyziuzhogebsmnx`) con sesión real, incluido el inicio de sesión con Google: publicar, privados, envío sin conexión con la app cerrada, muro y comentarios en vivo, notificaciones, matrícula por código, archivar anuncios y activar/desactivar comentarios (capturas en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android)). Sin credenciales de Supabase la app arranca en **modo demo** (datos en memoria). Lo que **no** está hecho se detalla en [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas); lo principal: no existe un emisor de notificaciones push reales (FCM).
+> **Estado de esta versión.** La app compila, tiene **49 pruebas unitarias en verde** y fue **probada en un emulador contra el Supabase real del equipo** (proyecto `scjqnfyziuzhogebsmnx`) con sesión real, incluido el inicio de sesión con Google: publicar, privados, envío sin conexión con la app cerrada, muro y comentarios en vivo, notificaciones, matrícula por código, archivar anuncios y activar/desactivar comentarios (capturas en [`AlertaUNI/supabase/tests/evidencias-android/`](AlertaUNI/supabase/tests/evidencias-android)). Sin credenciales de Supabase la app arranca en **modo demo** (datos en memoria). Lo que **no** está hecho se detalla en [§10](#10-estado-de-cumplimiento-del-enunciado-parte-3) y [§11](#11-limitaciones-conocidas); lo principal: no existe un emisor de notificaciones push reales (FCM).
 
 ## Índice
 1. [Requisitos](#1-requisitos)
@@ -129,7 +129,7 @@ Salida: `app/build/outputs/apk/release/`. **No hay `signingConfig`** en el proye
 .\gradlew.bat :app:testDebugUnitTest         # pruebas unitarias
 .\gradlew.bat :app:connectedDebugAndroidTest # instrumentadas (requieren dispositivo)
 ```
-Hay **42 pruebas unitarias, todas en verde** (`:app:testDebugUnitTest`): `PostAuthorizationTest`, `PostOrderingTest`, `TestAccountsCatalogTest`, `CourseFilterTest`, `NotificationSummaryFormatterTest`, `BackendContractTest` (respuestas reales del servidor), `CommentMergeTest`, `ArchivedFilterTest` y la plantilla `ExampleUnitTest`. No hay pruebas de UI (solo la plantilla `ExampleInstrumentedTest`). Lo demás se verificó manualmente en el emulador (ver §9).
+Hay **49 pruebas unitarias, todas en verde** (`:app:testDebugUnitTest`): `PostAuthorizationTest`, `PostOrderingTest`, `TestAccountsCatalogTest`, `CourseFilterTest`, `NotificationSummaryFormatterTest`, `BackendContractTest` (respuestas reales del servidor), `CommentMergeTest`, `ArchivedFilterTest` y la plantilla `ExampleUnitTest`. No hay pruebas de UI (solo la plantilla `ExampleInstrumentedTest`). Lo demás se verificó manualmente en el emulador (ver §9).
 
 ### 3.4 Ejecutar contra el backend real (Supabase)
 1. Crear `AlertaUNI/local.properties` con `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `GOOGLE_WEB_CLIENT_ID` (§2.3). **Con esas claves presentes la app usa el backend real; sin ellas usa el modo demo** (`data/di/RepositoryModule.kt` elige al arrancar). Ya no hay que editar código.
@@ -248,7 +248,7 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 - **Feedback:** *snackbars* «Anuncio en cola: se publicará cuando haya conexión» y «Anuncio publicado» (este último al confirmar el servidor).
 - **Actualización automática del muro:** mientras el muro está visible, `PostViewModel.startRealtimeUpdates()` recolecta `PostRepository.observeNewAnnouncements()`. En el backend real es una suscripción **Supabase Realtime** a las inserciones de la tabla `post` (`PostDataSource.observeNewPostsRealtime`, un `callbackFlow` que desuscribe el canal al cerrarse); cada anuncio nuevo se fusiona (`PostOrdering.mergeAnnouncement`) sin volver a descargar la lista. Se detiene con `stopRealtimeUpdates()` y en `onCleared()`. Además se refresca cuando el buzón de salida confirma un envío propio. La variante demo emite los anuncios desde `FakePostRepository`. *No se ejecutó contra Realtime real.*
 - **Archivados:** el docente puede archivar/desarchivar un anuncio desde su detalle («Archivar anuncio»). Los archivados salen del muro normal (Todos/Públicos/Privados) y se consultan en el filtro **Archivados** (también para el estudiante, solo lectura); llevan la etiqueta ARCHIVADO. El estado vive en el servidor (`post.archived`, función `service-post-update`); la lógica del filtro está probada en `ArchivedFilterTest`.
-- **Comentarios activados/desactivados:** en el detalle, el docente tiene el interruptor «Permitir comentarios». El estudiante ve «Los comentarios de este anuncio están desactivados» (el servidor además rechaza comentar con 403 `COMMENTS_DISABLED`).
+- **Comentarios activados/desactivados:** el docente decide al **crear** el anuncio (interruptor «Permitir comentarios» del formulario, que también se guarda en el borrador y en el buzón de salida) y puede cambiarlo después desde el detalle. El estudiante ve «Los comentarios de este anuncio están desactivados» (el servidor además rechaza comentar con 403 `COMMENTS_DISABLED`).
 - **Autorización de privados:** la regla de visibilidad está cubierta por `PostAuthorizationTest`.
 - **Pendiente:** no se verificó si un estudiante sigue viendo el botón «+» de crear anuncio.
 
@@ -279,6 +279,7 @@ La barra inferior depende del rol (`MainMenuScreen`): **Docente** → Posts · C
 - **Descarga bajo demanda:** al abrir un anuncio se descargan **solo sus comentarios** (`service-comments`, parámetro `post_id`) en `Dispatchers.IO`. Se muestran en orden cronológico, con los nuevos al final (estilo mensajería), los propios a la derecha.
 - **Actualización automática:** `PostCommentScreen` registra un `DisposableEffect` que llama a `startObservingComments()` al entrar y `stopObservingComments()` al salir. El ViewModel ejecuta un **sondeo cada 4 s** (`delay(4000)` dentro de `viewModelScope`) que incorpora los comentarios nuevos; el `Job` se cancela al abandonar la pantalla y en `onCleared()`. **Es sondeo, no Supabase Realtime.**
 - **Comentarios desactivados:** `PostCommentViewModel` consulta `PostRepository.getPost` al abrir y en cada sondeo; si el docente desactiva los comentarios, el campo de texto se reemplaza por un aviso (y vuelve solo si los reactiva), conservando el historial.
+- **Botón de retroceso:** la cabecera de comentarios tiene una flecha que vuelve al muro.
 - **Mejoras del chat (tomadas del análisis de layouts del Examen 2):** chat centrado con ancho máximo de 720 dp, márgenes por *notch* y barra de navegación, la lista baja sola al llegar un mensaje, el texto escrito sobrevive a la rotación (`rememberSaveable`), Enter envía (`ImeAction.Send`), botón de enviar deshabilitado sin texto, en horizontal se oculta la barra inferior y la cabecera se compacta, `windowSoftInputMode=adjustResize`.
 - **Enviar:** `service-comment-add`; si el servidor confirma, el comentario se añade a la lista.
 - **Nota:** `CommentRepository` está enlazado a la implementación real; en modo demo sin backend los comentarios no cargan.
@@ -332,7 +333,7 @@ Fuentes Mermaid: `Parte3-Anuncios-Borradores-Offline/diagramas/*.mmd`.
 - **Cuentas del enunciado:** docente `esuarezlo@unsa.edu.pe` y estudiante `esuarezlo@gmail.com`. Existen como **perfiles precargados** en la base real (`user_profile`) y se enlazan solos a su usuario de Auth por correo en el primer inicio de sesión con Google. **Esas dos cuentas de Google no pudieron probarse** (son del docente); el inicio de sesión con Google se probó con otra cuenta real del equipo. En modo demo estas cuentas se eligen desde la tarjeta «CUENTAS DE PRUEBA» (`TestAccountsCatalogTest`).
 - **Cuenta nueva:** si el correo no tiene perfil, la app muestra «Información obtenida de Google» para elegir Docente/Estudiante y crea el perfil (`service-update-profile`). Un docente nuevo no ve cursos hasta que se le asigne uno en `course_catalog`; un estudiante se matricula con el **código de clase** (columna `course_catalog.class_code`).
 - **Modo demo** (`data/demo/`): datos en memoria (43 anuncios de ejemplo, cursos, estudiantes) cuando no hay credenciales; se reinician al cerrar la app, mientras que lo guardado en Room (borradores, buzón) persiste.
-- **Pruebas automatizadas:** **42 pruebas unitarias** en verde (`:app:testDebugUnitTest`): orden y autorización de anuncios, cuentas de prueba, filtro de cursos, filtro de archivados, resumen de notificaciones, fusión de comentarios y **contrato con respuestas reales del servidor** (`BackendContractTest`, fixtures en `app/src/test/resources/backend/`). Más las del backend (§4).
+- **Pruebas automatizadas:** **49 pruebas unitarias** en verde (`:app:testDebugUnitTest`): orden y autorización de anuncios, cuentas de prueba, filtro de cursos, filtro de archivados, resumen de notificaciones, fusión de comentarios y **contrato con respuestas reales del servidor** (`BackendContractTest`, fixtures en `app/src/test/resources/backend/`). Más las del backend (§4).
 - **Pruebas en el emulador contra el backend real** (`Pixel_36`), con capturas en `AlertaUNI/supabase/tests/evidencias-android/`: login (correo en debug y Google), publicar público y privado, envío en modo avión con cierre de la app y reintento automático (llegó una sola vez), privacidad entre estudiantes, alertas que abren el anuncio, comentarios en vivo sin duplicado, muro en vivo, matrícula por código, archivar y desarchivar, activar/desactivar comentarios (también en vivo) y modo horizontal. Los datos de prueba se eliminaron de la base al terminar.
 - **Pruebas anteriores en modo demo:** borradores (guardar, reabrir, persistir, aislamiento por cuenta), buzón de salida con `drop_response`, migración Room (evidencias en `Parte3-Anuncios-Borradores-Offline/evidencias/` y `Actividad-Ejecucion-Segundo-Plano/evidencias/`).
 - **No probado:** estado `FAILED` y botón Reintentar, reinicio del dispositivo, pruebas de interfaz automatizadas, push FCM real.
@@ -372,7 +373,6 @@ Parte 3, §3.2 y §3.3 y entregable de diagrama de BD: ver [`Parte3-Anuncios-Bor
 - Los comentarios se actualizan por sondeo (4 s), no por Realtime; archivar o cambiar los comentarios de un anuncio no se propaga en vivo al muro de otros usuarios hasta que se refresca.
 - La sesión **no se recuerda** al cerrar la app («Recordar cuenta» no restaura la sesión).
 - Un estudiante ve el botón «+» de crear anuncio, pero el servidor lo rechaza (403); la interfaz no lo oculta.
-- «Permitir comentarios» solo se puede cambiar **después** de publicar (no en el formulario de creación).
 - La prioridad se guarda como ALTA/MEDIA/BAJA en la base y se traduce a high/medium/low.
 - Las cuentas obligatorias del enunciado (`esuarezlo@…`) no se probaron con Google real.
 - El esquema base de la base de datos no está versionado como SQL en el repositorio (solo las migraciones aditivas `0005` y `0006`).
@@ -417,6 +417,12 @@ El anuncio de la tercera captura se publicó solo al volver la red, con la app c
 | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_16_chip_archivados.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_17_detalle_controles_docente.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_20_anuncio_archivado.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_22_estudiante_comentarios_desactivados.png" width="190"> |
 
 ![Muro «Todos» (vacío) frente a «Archivados»](AlertaUNI/supabase/tests/evidencias-android/ev_21_muro_todos_vs_archivados.png)
+
+*Permitir comentarios al crear y botón de retroceso*
+
+| Formulario con «Permitir comentarios» | Comentarios con flecha de retroceso |
+|---|---|
+| <img src="AlertaUNI/supabase/tests/evidencias-android/ev_25_formulario_permitir_comentarios.png" width="190"> | <img src="AlertaUNI/supabase/tests/evidencias-android/ev_26_comentarios_con_boton_atras.png" width="190"> |
 
 *Chat: reactivación en vivo y modo horizontal*
 
