@@ -13,7 +13,7 @@ import org.junit.Test
 class SearchHighlightTest {
 
     private val testStyle = SpanStyle(
-        background = Color(0xFFFEF08A),
+        background = Color(0xFFFFEDD5),
         color = Color(0xFF0F172A),
         fontWeight = FontWeight.Bold
     )

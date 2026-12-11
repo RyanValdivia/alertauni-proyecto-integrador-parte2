@@ -108,7 +108,7 @@ private val ACCENT_BLUE = Color(0xFF1D4ED8)
 private val SOFT_BLUE_BG = Color(0xFFE3ECFF)
 private val SOFT_BORDER_COLOR = Color(0xFFD5DCE6)
 private val SEARCH_HIGHLIGHT_STYLE = SpanStyle(
-    background = Color(0xFFFEF08A),
+    background = Color(0xFFFFEDD5),
     color = Color(0xFF0F172A),
     fontWeight = FontWeight.Bold
 )
