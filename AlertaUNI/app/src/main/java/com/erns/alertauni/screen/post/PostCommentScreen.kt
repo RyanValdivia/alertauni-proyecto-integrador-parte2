@@ -57,6 +57,7 @@ import com.erns.alertauni.screen.common.SearchBoxComponent
 fun PostCommentScreen(
     viewModel: PostCommentViewModel = hiltViewModel(),
     onBack: (() -> Unit)? = null,
+    onCommentCountChanged: (Int) -> Unit = {}
 ) {
     val comments = viewModel.comments.collectAsState()
     val commentState = viewModel.commentState.collectAsState()
@@ -67,6 +68,12 @@ fun PostCommentScreen(
         viewModel.username.collect {
             username.value = it
         }
+    }
+
+    // El muro conserva su estado al navegar a esta pantalla. Propagamos el total
+    // visible para que la tarjeta se actualice sin recargar todos los anuncios.
+    LaunchedEffect(comments.value.size) {
+        onCommentCountChanged(comments.value.size)
     }
 
     DisposableEffect(viewModel) {

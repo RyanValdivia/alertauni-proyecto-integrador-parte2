@@ -54,6 +54,7 @@ import com.erns.alertauni.screen.login.LoginViewModel
 import com.erns.alertauni.screen.login.ProfileScreen
 import com.erns.alertauni.screen.post.PostCommentScreen
 import com.erns.alertauni.screen.post.PostScreen
+import com.erns.alertauni.screen.post.PostViewModel
 import com.erns.alertauni.screen.proposal.Audience
 import com.erns.alertauni.screen.proposal.ProposalConfig
 import com.erns.alertauni.ui.theme.MyMutedForegroundColor
@@ -61,6 +62,7 @@ import com.erns.alertauni.ui.theme.MyPrimaryColor
 import com.erns.alertauni.ui.theme.MyPrimaryForegroundColor
 import com.erns.alertauni.ui.theme.MySurfaceColor
 
+private const val COMMENT_COUNT_RESULT_KEY = "comment_count_result"
 
 @Composable
 fun MainAppNavigation(
@@ -266,7 +268,30 @@ fun MainMenuScreen(
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(RouteMainMenu.Posts.route) {
+                val postViewModel: PostViewModel = hiltViewModel()
+                val postsBackStackEntry = remember {
+                    navController.getBackStackEntry(RouteMainMenu.Posts.route)
+                }
+                val returnedCommentCount by postsBackStackEntry.savedStateHandle
+                    .getStateFlow<String?>(COMMENT_COUNT_RESULT_KEY, null)
+                    .collectAsState(initial = null)
+
+                LaunchedEffect(returnedCommentCount) {
+                    returnedCommentCount?.split(':')?.let { values ->
+                        val postId = values.getOrNull(0)?.toIntOrNull()
+                        val count = values.getOrNull(1)?.toIntOrNull()
+                        if (postId != null && count != null) {
+                            postViewModel.updateCommentCount(postId, count)
+                            postsBackStackEntry.savedStateHandle.set(
+                                COMMENT_COUNT_RESULT_KEY,
+                                null
+                            )
+                        }
+                    }
+                }
+
                 PostScreen(
+                    postViewModel = postViewModel,
                     onClickComment = { postId ->
                         navController.navigate(RouteScreen.Comment.route + "/$postId")
                     },
@@ -288,8 +313,19 @@ fun MainMenuScreen(
                         type = NavType.StringType
                     }
                 )
-            ) {
-                PostCommentScreen(onBack = { navController.popBackStack() })
+            ) { backStackEntry ->
+                val postId = backStackEntry.arguments?.getString("postId")?.toIntOrNull()
+                PostCommentScreen(
+                    onBack = { navController.popBackStack() },
+                    onCommentCountChanged = { count ->
+                        if (postId != null) {
+                            navController.previousBackStackEntry?.savedStateHandle?.set(
+                                COMMENT_COUNT_RESULT_KEY,
+                                "$postId:$count"
+                            )
+                        }
+                    }
+                )
             }
 
             composable(RouteMainMenu.Courses.route) {

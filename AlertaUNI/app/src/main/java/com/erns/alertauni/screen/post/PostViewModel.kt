@@ -49,6 +49,8 @@ class PostViewModel @Inject constructor(
     val postState: StateFlow<PostState> = _postState.asStateFlow()
     private val _announcements = MutableStateFlow<List<PostEntity>>(emptyList())
     val announcements: StateFlow<List<PostEntity>> = _announcements.asStateFlow()
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     private val _catalogCourses = MutableStateFlow<List<CatalogCourseEntity>>(emptyList())
     val catalogCourses: StateFlow<List<CatalogCourseEntity>> = _catalogCourses.asStateFlow()
@@ -160,8 +162,14 @@ class PostViewModel @Inject constructor(
     }
 
     fun refresh() {
+        if (_isRefreshing.value) return
         viewModelScope.launch {
-            fetchPostsFromRepository()
+            _isRefreshing.value = true
+            try {
+                fetchPostsFromRepository()
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 
@@ -233,6 +241,19 @@ class PostViewModel @Inject constructor(
     fun setArchived(postId: Int, archived: Boolean) = updatePost(postId, archived, null)
 
     fun setAllowComments(postId: Int, allow: Boolean) = updatePost(postId, null, allow)
+
+    /** Actualiza en memoria el contador de comentarios que se muestra en las tarjetas del muro. */
+    fun updateCommentCount(postId: Int, count: Int) {
+        _announcements.update { posts ->
+            posts.map { post ->
+                if (post.id == postId && post.countComments != count) {
+                    post.copy(countComments = count)
+                } else {
+                    post
+                }
+            }
+        }
+    }
 
     private fun updatePost(postId: Int, archived: Boolean?, allowComments: Boolean?) {
         viewModelScope.launch {

@@ -20,9 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,12 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Lock
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostScreen(
     modifier: Modifier = Modifier,
     onClickComment: (String) -> Unit,
     snackbarHostState: SnackbarHostState,
     onFabActionReady: (() -> Unit) -> Unit,
+    postViewModel: PostViewModel = hiltViewModel(),
     initialCourseFilter: String? = null,
     onCourseFilterApplied: () -> Unit = {},
     targetPostId: Int? = null,
@@ -68,10 +72,10 @@ fun PostScreen(
     accountMenu: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val postViewModel: PostViewModel = hiltViewModel()
     val scope = rememberCoroutineScope()
     val announcementState by postViewModel.announcements.collectAsStateWithLifecycle()
     val pendingPosts by postViewModel.pending.collectAsStateWithLifecycle()
+    val isRefreshing by postViewModel.isRefreshing.collectAsStateWithLifecycle()
     val catalogCourseState by postViewModel.catalogCourses.collectAsStateWithLifecycle()
     val showAddDialog = remember { mutableStateOf(false) }
     val searchQuery = remember { mutableStateOf("") }
@@ -204,33 +208,45 @@ fun PostScreen(
     }
 
     if (com.erns.alertauni.screen.proposal.ProposalConfig.p2 != null) {
-        com.erns.alertauni.screen.proposal.Problem2Board(
-            variant = com.erns.alertauni.screen.proposal.ProposalConfig.p2!!,
-            username = username,
-            posts = announcementState,
-            courses = catalogCourseState,
-            vm = postViewModel,
-            drafts = drafts,
-            onOpenDraft = { editingDraft.value = it; showAddDialog.value = true },
-            onDeleteDraft = { draftVm.delete(it.id) },
-            onClickComment = onClickComment,
-            pending = pendingPosts,
-            onRetryPending = { postViewModel.retryPending(it) },
-            onDiscardPending = { postViewModel.discardPending(it) },
-            // Propaga el anuncio objetivo proveniente de la notificación push
-            targetPostId = targetPostId,
-            onTargetPostOpened = onTargetPostOpened,
-            accountMenu = accountMenu
-        )
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = postViewModel::refresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            com.erns.alertauni.screen.proposal.Problem2Board(
+                variant = com.erns.alertauni.screen.proposal.ProposalConfig.p2!!,
+                username = username,
+                posts = announcementState,
+                courses = catalogCourseState,
+                vm = postViewModel,
+                drafts = drafts,
+                onOpenDraft = { editingDraft.value = it; showAddDialog.value = true },
+                onDeleteDraft = { draftVm.delete(it.id) },
+                onClickComment = onClickComment,
+                pending = pendingPosts,
+                onRetryPending = { postViewModel.retryPending(it) },
+                onDiscardPending = { postViewModel.discardPending(it) },
+                // Propaga el anuncio objetivo proveniente de la notificación push
+                targetPostId = targetPostId,
+                onTargetPostOpened = onTargetPostOpened,
+                accountMenu = accountMenu
+            )
+        }
         return
     }
-    BoardLayout(
-        username,
-        "Anuncios",
-        searchQuery = searchQuery,
-        notificacionesFiltradas = announcementState,
-        onClickComment
-    )
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = postViewModel::refresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        BoardLayout(
+            username,
+            "Anuncios",
+            searchQuery = searchQuery,
+            notificacionesFiltradas = announcementState,
+            onClickComment
+        )
+    }
 
 }
 
