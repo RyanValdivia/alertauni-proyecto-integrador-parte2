@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +81,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.erns.alertauni.R
+import com.erns.alertauni.common.buildHighlightedText
+import com.erns.alertauni.common.extractContextualSnippet
+import com.erns.alertauni.common.findMatchSpans
+import com.erns.alertauni.common.hasHiddenMatch
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.DraftEntity
 import com.erns.alertauni.data.model.PendingPostEntity
@@ -102,6 +107,11 @@ private val BOARD_BG_COLOR = Color(0xFFF4F6FA)
 private val ACCENT_BLUE = Color(0xFF1D4ED8)
 private val SOFT_BLUE_BG = Color(0xFFE3ECFF)
 private val SOFT_BORDER_COLOR = Color(0xFFD5DCE6)
+private val SEARCH_HIGHLIGHT_STYLE = SpanStyle(
+    background = Color(0xFFFEF08A),
+    color = Color(0xFF0F172A),
+    fontWeight = FontWeight.Bold
+)
 private val SORTS = listOf("recent" to "Más recientes", "oldest" to "Más antiguos")
 private val VISIBILITY = listOf("all" to "Todos", "public" to "Públicos", "private" to "Privados", "archived" to "Archivados")
 
@@ -247,7 +257,7 @@ fun Problem2Board(
                         Text("Búsqueda avanzada", color = Color.White, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
-                CardList(filtered, onClickComment)
+                CardList(filtered, query, onClickComment)
             }
         }
     }
@@ -287,7 +297,7 @@ private fun AltA(
         }
         if (list.isEmpty()) {
             Text("Sin resultados", modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MyMutedForegroundColor)
-        } else CardList(list, onClickComment)
+        } else CardList(list, query, onClickComment)
     }
 }
 
@@ -582,14 +592,47 @@ private fun AltB(
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(list.firstOrNull()?.id) { listState.scrollToItem(0) }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
-                items(list, key = { it.id }) { CompactCard(it, onDetail, onComments) }
+                items(list, key = { it.id }) { CompactCard(it, query, onDetail, onComments) }
             }
         }
     }
 }
 
 @Composable
-private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComments: (PostEntity) -> Unit) {
+private fun CompactCard(
+    post: PostEntity,
+    query: String = "",
+    onDetail: (PostEntity) -> Unit,
+    onComments: (PostEntity) -> Unit
+) {
+    val trimmedQuery = remember(query) { query.trim() }
+    val titleAnnotated = remember(post.title, trimmedQuery) {
+        buildHighlightedText(post.title, trimmedQuery, SEARCH_HIGHLIGHT_STYLE)
+    }
+    val receiverText = if (post.isPrivate && !post.receiverPrivate.isNullOrBlank()) {
+        "Para: ${post.receiverPrivate}"
+    } else null
+    val receiverAnnotated = remember(receiverText, trimmedQuery) {
+        receiverText?.let { buildHighlightedText(it, trimmedQuery, SEARCH_HIGHLIGHT_STYLE) }
+    }
+    val contentSpans = remember(post.content, trimmedQuery) {
+        findMatchSpans(post.content, trimmedQuery)
+    }
+    val contentAnnotated = remember(post.content, contentSpans) {
+        buildHighlightedText(post.content, contentSpans, SEARCH_HIGHLIGHT_STYLE)
+    }
+    var contentVisibleEnd by remember(post.id, post.content) { mutableStateOf<Int?>(null) }
+    var contentOverflow by remember(post.id, post.content) { mutableStateOf(false) }
+    val showSnippet = remember(trimmedQuery, contentSpans, contentVisibleEnd, contentOverflow) {
+        trimmedQuery.isNotEmpty() && hasHiddenMatch(contentSpans, contentVisibleEnd, contentOverflow)
+    }
+    val snippetAnnotated = remember(post.content, trimmedQuery, showSnippet) {
+        if (!showSnippet) null
+        else extractContextualSnippet(post.content, trimmedQuery)?.let { snippet ->
+            buildHighlightedText(snippet, trimmedQuery, SEARCH_HIGHLIGHT_STYLE)
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -605,7 +648,7 @@ private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComm
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CodeChip(post.courseCode)
+                CodeChip(post.courseCode, trimmedQuery)
                 VisibilityBadge(post.isPrivate)
                 PriorityPill(post.priority)
                 if (post.archived) ArchivedPill()
@@ -613,29 +656,55 @@ private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComm
                 Text(post.date, color = MyMutedForegroundColor, fontSize = 13.sp)
             }
             Text(
-                post.title,
+                titleAnnotated,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF0F172A),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (post.isPrivate && !post.receiverPrivate.isNullOrBlank()) {
+            if (receiverAnnotated != null) {
                 Text(
-                    "Para: ${post.receiverPrivate}",
+                    receiverAnnotated,
                     color = PRIVATE_COLOR,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp
                 )
             }
             Text(
-                post.content,
+                contentAnnotated,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = Color(0xFF334155)
+                color = Color(0xFF334155),
+                onTextLayout = { layoutResult ->
+                    contentOverflow = layoutResult.hasVisualOverflow
+                    contentVisibleEnd = if (layoutResult.lineCount > 0) {
+                        layoutResult.getLineEnd(layoutResult.lineCount - 1, visibleEnd = true)
+                    } else {
+                        null
+                    }
+                }
             )
+            if (snippetAnnotated != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, MyBorderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = snippetAnnotated,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Color(0xFF475569),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
             HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -850,7 +919,7 @@ private fun AdvancedResults(
         }
         if (list.isEmpty()) {
             Text("No se encontraron anuncios", modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MyMutedForegroundColor)
-        } else CardList(list, onClickComment)
+        } else CardList(list, query, onClickComment)
     }
 }
 
@@ -865,15 +934,22 @@ private fun PrimaryHeader(username: String, title: String, action: @Composable (
 }
 
 @Composable
-private fun CardList(list: List<PostEntity>, onClickComment: (String) -> Unit) {
+private fun CardList(list: List<PostEntity>, query: String = "", onClickComment: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
-        items(list, key = { it.id }) { AdaptiveCard(it, onClickComment) }
+        items(list, key = { it.id }) { AdaptiveCard(it, query, onClickComment) }
     }
 }
 
 /** Tarjeta del muro original, pero sin altura fija: el contenido completo siempre es legible. */
 @Composable
-private fun AdaptiveCard(post: PostEntity, onClickComment: (String) -> Unit) {
+private fun AdaptiveCard(post: PostEntity, query: String = "", onClickComment: (String) -> Unit) {
+    val trimmedQuery = remember(query) { query.trim() }
+    val titleAnnotated = remember(post.title, trimmedQuery) {
+        buildHighlightedText(post.title, trimmedQuery, SEARCH_HIGHLIGHT_STYLE)
+    }
+    val contentAnnotated = remember(post.content, trimmedQuery) {
+        buildHighlightedText(post.content, trimmedQuery, SEARCH_HIGHLIGHT_STYLE)
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(8.dp).clickable { onClickComment(post.id.toString()) },
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
@@ -881,7 +957,7 @@ private fun AdaptiveCard(post: PostEntity, onClickComment: (String) -> Unit) {
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CodeChip(post.courseCode)
+                CodeChip(post.courseCode, trimmedQuery)
                 Spacer(Modifier.size(8.dp))
                 VisibilityBadge(post.isPrivate)
                 Spacer(Modifier.size(8.dp))
@@ -889,8 +965,8 @@ private fun AdaptiveCard(post: PostEntity, onClickComment: (String) -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Text(post.date, fontSize = 14.sp)
             }
-            Text(post.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(post.content, fontSize = 17.sp)
+            Text(titleAnnotated, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(contentAnnotated, fontSize = 17.sp)
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(MyBorderColor))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 UserInitialCircle(post.authorName ?: "X")
@@ -903,9 +979,12 @@ private fun AdaptiveCard(post: PostEntity, onClickComment: (String) -> Unit) {
 }
 
 @Composable
-private fun CodeChip(code: String) {
+private fun CodeChip(code: String, query: String = "") {
+    val annotatedCode = remember(code, query) {
+        buildHighlightedText(code, query, SEARCH_HIGHLIGHT_STYLE)
+    }
     Text(
-        code,
+        annotatedCode,
         color = Color(0xFF475569),
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
