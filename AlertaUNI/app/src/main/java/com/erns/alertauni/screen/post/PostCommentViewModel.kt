@@ -94,6 +94,7 @@ class PostCommentViewModel @Inject constructor(
     }
 
     fun sendComment(comment: String, isPrivate: Boolean = false) {
+        if (!_allowComments.value) return
         val trimmedComment = comment.trim()
         if (trimmedComment.isEmpty()) return
 

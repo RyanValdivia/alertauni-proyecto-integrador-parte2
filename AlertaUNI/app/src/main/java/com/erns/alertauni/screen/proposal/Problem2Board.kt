@@ -729,29 +729,38 @@ private fun CompactCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Surface(
-                    onClick = { onComments(post) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFF1F5F9)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                if (post.allowComments) {
+                    Surface(
+                        onClick = { onComments(post) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFF1F5F9)
                     ) {
-                        Icon(
-                            painterResource(R.drawable.outline_chat_bubble_outline_24),
-                            contentDescription = null,
-                            tint = Color(0xFF475569),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            "${post.countComments} Comentarios",
-                            color = Color(0xFF1E293B),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.outline_chat_bubble_outline_24),
+                                contentDescription = null,
+                                tint = Color(0xFF475569),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "${post.countComments} Comentarios",
+                                color = Color(0xFF1E293B),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
+                } else {
+                    Text(
+                        "Comentarios desactivados",
+                        color = MyMutedForegroundColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -819,10 +828,12 @@ private fun DetailScreen(
                 Text("Los comentarios de este anuncio están desactivados", color = MyMutedForegroundColor, fontSize = 14.sp)
             }
         }
-        Column(Modifier.padding(16.dp)) {
-            Button(onClick = onComments, modifier = Modifier.fillMaxWidth()) {
-                Icon(painterResource(R.drawable.outline_chat_bubble_outline_24), null, modifier = Modifier.size(20.dp))
-                Text("Comentarios (${post.countComments})", modifier = Modifier.padding(start = 8.dp))
+        if (post.allowComments) {
+            Column(Modifier.padding(16.dp)) {
+                Button(onClick = onComments, modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.outline_chat_bubble_outline_24), null, modifier = Modifier.size(20.dp))
+                    Text("Comentarios (${post.countComments})", modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
     }
@@ -951,7 +962,7 @@ private fun AdaptiveCard(post: PostEntity, query: String = "", onClickComment: (
         buildHighlightedText(post.content, trimmedQuery, SEARCH_HIGHLIGHT_STYLE)
     }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(8.dp).clickable { onClickComment(post.id.toString()) },
+        modifier = Modifier.fillMaxWidth().padding(8.dp).clickable(enabled = post.allowComments) { onClickComment(post.id.toString()) },
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MySurfaceColor)
     ) {
@@ -971,8 +982,12 @@ private fun AdaptiveCard(post: PostEntity, query: String = "", onClickComment: (
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 UserInitialCircle(post.authorName ?: "X")
                 Text(post.authorName ?: "Desconocido", color = MyMutedForegroundColor, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                Icon(painterResource(R.drawable.outline_chat_bubble_outline_24), null, modifier = Modifier.size(20.dp))
-                Text("${post.countComments} Comentarios", color = MyPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp))
+                if (post.allowComments) {
+                    Icon(painterResource(R.drawable.outline_chat_bubble_outline_24), null, modifier = Modifier.size(20.dp))
+                    Text("${post.countComments} Comentarios", color = MyPrimaryColor, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp))
+                } else {
+                    Text("Comentarios desactivados", color = MyMutedForegroundColor, fontSize = 13.sp)
+                }
             }
         }
     }

@@ -399,6 +399,10 @@ class FakeCommentRepository @Inject constructor(
 ) : CommentRepository {
     override suspend fun sendComment(commentRequest: CommentRequest): Result<Boolean> {
         val postId = commentRequest.post_id.toInt()
+        val post = store.posts.firstOrNull { it.id == postId }
+        if (post != null && !post.allowComments) {
+            return Result.failure(Exception("Este anuncio no admite comentarios"))
+        }
         val list = store.comments.getOrPut(postId) { mutableListOf() }
         // Registra el correo real de la cuenta activa para distinguir comentarios propios (isMine)
         val authorEmail = dataStore.getEmail().ifBlank { DemoConfig.EMAIL }
