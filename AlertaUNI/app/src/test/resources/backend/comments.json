@@ -1,0 +1,28 @@
+{
+ "data": [
+  {
+   "id": 3,
+   "post_id": 2,
+   "author_name": "QA Estudiante",
+   "content": "Gracias profe",
+   "email": "qa.estudiante@alertauni.test",
+   "published_date": "10/12/2026 22:14"
+  },
+  {
+   "id": 4,
+   "post_id": 2,
+   "author_name": "QA Docente",
+   "content": "De nada",
+   "email": "qa.docente@alertauni.test",
+   "published_date": "10/12/2026 22:14"
+  },
+  {
+   "id": 5,
+   "post_id": 2,
+   "author_name": "QA Estudiante",
+   "content": "Duda privada",
+   "email": "qa.estudiante@alertauni.test",
+   "published_date": "10/12/2026 22:14"
+  }
+ ]
+}

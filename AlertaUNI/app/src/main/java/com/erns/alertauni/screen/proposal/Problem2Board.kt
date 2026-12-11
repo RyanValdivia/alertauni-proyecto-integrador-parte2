@@ -1,5 +1,7 @@
 package com.erns.alertauni.screen.proposal
 
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,7 +103,7 @@ private val ACCENT_BLUE = Color(0xFF1D4ED8)
 private val SOFT_BLUE_BG = Color(0xFFE3ECFF)
 private val SOFT_BORDER_COLOR = Color(0xFFD5DCE6)
 private val SORTS = listOf("recent" to "Más recientes", "oldest" to "Más antiguos")
-private val VISIBILITY = listOf("all" to "Todos", "public" to "Públicos", "private" to "Privados")
+private val VISIBILITY = listOf("all" to "Todos", "public" to "Públicos", "private" to "Privados", "archived" to "Archivados")
 
 private fun dateKey(s: String): Long = PostOrdering.parseTimestampMillis(s)
 
@@ -118,7 +120,8 @@ internal fun applyCriteria(
         (q.isEmpty() || norm(it.title).contains(q) || norm(it.content).contains(q) ||
                 norm(it.courseCode).contains(q) || norm(it.courseName ?: "").contains(q)) &&
                 (course.isEmpty() || it.courseCode == course) &&
-                (vis == "all" || (vis == "private") == it.isPrivate) &&
+                // "Archivados" muestra solo los archivados; el resto de filtros los oculta del muro normal.
+                (if (vis == "archived") it.archived else (!it.archived && (vis == "all" || (vis == "private") == it.isPrivate))) &&
                 (f == 0L || dateKey(it.date) >= f) && (t == 0L || dateKey(it.date) <= t)
     }.let { l ->
         when (sort) {
@@ -156,6 +159,7 @@ fun Problem2Board(
     val course by vm.course.collectAsStateWithLifecycle()
     val vis by vm.vis.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
+    val isProfessor by vm.isProfessor.collectAsStateWithLifecycle()
     var showDrafts by remember { mutableStateOf(false) }
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }
@@ -205,7 +209,11 @@ fun Problem2Board(
     }
     val detail = posts.firstOrNull { it.id == detailId }
     if (detail != null) {
-        DetailScreen(detail, onBack = { detailId = 0 }, onComments = { onClickComment(detail.id.toString()) })
+        DetailScreen(
+            detail, isProfessor, onBack = { detailId = 0 }, onComments = { onClickComment(detail.id.toString()) },
+            onToggleArchive = { vm.setArchived(detail.id, !detail.archived) },
+            onToggleComments = { vm.setAllowComments(detail.id, it) }
+        )
         return
     }
 
@@ -600,6 +608,7 @@ private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComm
                 CodeChip(post.courseCode)
                 VisibilityBadge(post.isPrivate)
                 PriorityPill(post.priority)
+                if (post.archived) ArchivedPill()
                 Spacer(Modifier.weight(1f))
                 Text(post.date, color = MyMutedForegroundColor, fontSize = 13.sp)
             }
@@ -681,7 +690,10 @@ private fun CompactCard(post: PostEntity, onDetail: (PostEntity) -> Unit, onComm
 }
 
 @Composable
-private fun DetailScreen(post: PostEntity, onBack: () -> Unit, onComments: () -> Unit) {
+private fun DetailScreen(
+    post: PostEntity, isProfessor: Boolean, onBack: () -> Unit, onComments: () -> Unit,
+    onToggleArchive: () -> Unit, onToggleComments: (Boolean) -> Unit
+) {
     Column(Modifier.fillMaxSize().background(MySurfaceColor)) {
         Row(Modifier.fillMaxWidth().background(MyPrimaryColor).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color.White) }
@@ -692,6 +704,7 @@ private fun DetailScreen(post: PostEntity, onBack: () -> Unit, onComments: () ->
                 CodeChip(post.courseCode)
                 VisibilityBadge(post.isPrivate)
                 PriorityPill(post.priority)
+                if (post.archived) ArchivedPill()
             }
             Text(post.courseName ?: "", color = MyMutedForegroundColor, fontSize = 15.sp)
             Text(post.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -713,6 +726,29 @@ private fun DetailScreen(post: PostEntity, onBack: () -> Unit, onComments: () ->
             }
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(MyBorderColor))
             Text(post.content, fontSize = 18.sp, lineHeight = 26.sp)
+            if (isProfessor) {
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(MyBorderColor))
+                // Controles del docente: activar/desactivar comentarios y archivar el anuncio.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Permitir comentarios", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (post.allowComments) "Los estudiantes pueden comentar" else "Comentarios desactivados",
+                            color = MyMutedForegroundColor, fontSize = 13.sp
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = post.allowComments, onCheckedChange = onToggleComments)
+                }
+                androidx.compose.material3.OutlinedButton(onClick = onToggleArchive, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        if (post.archived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        null, modifier = Modifier.size(20.dp)
+                    )
+                    Text(if (post.archived) "Desarchivar anuncio" else "Archivar anuncio", modifier = Modifier.padding(start = 8.dp))
+                }
+            } else if (!post.allowComments) {
+                Text("Los comentarios de este anuncio están desactivados", color = MyMutedForegroundColor, fontSize = 14.sp)
+            }
         }
         Column(Modifier.padding(16.dp)) {
             Button(onClick = onComments, modifier = Modifier.fillMaxWidth()) {
@@ -894,6 +930,16 @@ private fun VisibilityBadge(isPrivate: Boolean) {
             color = if (isPrivate) PRIVATE_COLOR else PUBLIC_COLOR,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun ArchivedPill() {
+    Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFFE2E8F0)) {
+        Text(
+            "ARCHIVADO", color = Color(0xFF475569), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }

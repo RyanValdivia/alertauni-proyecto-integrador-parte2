@@ -115,6 +115,10 @@ fun PostScreen(
                     snackbarHostState.showSnackbar("Anuncio publicado")
                     postViewModel.resetPostState()
                 }
+                is PostViewModel.PostState.ActionFailed -> {
+                    snackbarHostState.showSnackbar("No se pudo actualizar el anuncio")
+                    postViewModel.resetPostState()
+                }
                 is PostViewModel.PostState.UnSaved -> {
                     snackbarHostState.showSnackbar("No se pudo publicar el anuncio")
                     postViewModel.resetPostState()

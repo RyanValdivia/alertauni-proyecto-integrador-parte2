@@ -1,20 +1,12 @@
-// Contrato: body { id?: number, read?: boolean }. Sin id => marca TODAS como leidas.
-// 200 -> { data: { ok: true } }
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Marca como leida (o no leida) una notificacion; sin id, todas las del usuario.
+import { authProfile, json, readBody, serveFn } from '../_shared/ctx.ts'
 
-type Body = { id?: number; read?: boolean };
-
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const body = await readBody<Body>(req);
-  const db = serviceClient();
-
-  let q = db.from("notification").update({ read: body.read ?? true }).eq("user_id", caller.id);
-  if (body.id != null) q = q.eq("id", body.id);
-
-  const { error } = await q;
-  if (error) throw error;
-
-  return okResponse({ ok: true });
-}));
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  const body = await readBody<{ id?: number | null; read?: boolean }>(req)
+  let q = c.db.from('notification').update({ read: body.read !== false }).eq('user_id', c.profile.id)
+  if (body.id) q = q.eq('id', body.id)
+  const { error } = await q
+  if (error) throw error
+  return json({ data: { ok: true } })
+})

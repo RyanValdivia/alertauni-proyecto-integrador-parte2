@@ -106,6 +106,37 @@ class LoginViewModel @Inject constructor(
         }
     }
 
+    /** Solo debug: inicia sesion real con correo y contrasena (para probar sin Google). */
+    fun startPasswordSession(email: String, password: String) {
+        viewModelScope.launch {
+            authRepository.signInWithPassword(email.trim(), password).onSuccess { user ->
+                val meta = user.userMetadata
+                val full = (meta?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: email.substringBefore('@')
+                withContext(Dispatchers.IO) {
+                    dataStoreHelper.saveUserUid(user.id)
+                    dataStoreHelper.saveEmail(user.email ?: email)
+                    dataStoreHelper.setFirstname(full.substringBefore(' '))
+                    dataStoreHelper.setSurname(full.substringAfter(' ', ""))
+                }
+                _activeEmail.value = user.email ?: email
+                authRepository.checkProfile().onSuccess { profile ->
+                    withContext(Dispatchers.IO) {
+                        dataStoreHelper.setUserType(profile.user_type)
+                        runCatching { postRepository.prefetchPosts() }
+                    }
+                    withContext(Dispatchers.Main.immediate) { _authState.value = AuthState.Authenticated }
+                    updateFCMToken()
+                }.onFailure {
+                    Log.e(TAG, "Fail check profile: ${it.message}")
+                    _authState.value = AuthState.IncompleteProfile
+                }
+            }.onFailure {
+                Log.e(TAG, "Login con contraseña falló: ${it.message}")
+                _authState.value = AuthState.Unauthenticated
+            }
+        }
+    }
+
     fun startSessionWithGoogle(context: Context) {
         Log.d(TAG, "Iniciando sesión con Google...")
         val credentialManager = CredentialManager.create(context)

@@ -5,6 +5,7 @@ object ApiConstants {
     const val ADD_POST_PUBLIC = "service-post-add"
     const val ADD_POST_PRIVATE = "service-post-private-add"
     const val GET_POSTS = "service-posts"
+    const val UPDATE_POST = "service-post-update"
     const val ADD_COMMENT = "service-comment-add"
     const val ADD_COMMENT_PRIVATE = "service-comment-add-private"
     const val GET_COMMENTS = "service-comments"

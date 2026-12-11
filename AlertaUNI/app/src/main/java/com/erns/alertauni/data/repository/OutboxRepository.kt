@@ -102,11 +102,11 @@ class OutboxRepository @Inject constructor(
 
         val result: Result<Long?> = if (row.audience == "COURSE") {
             postRepository.sendPost(
-                PostRequest(row.courseId, row.title, row.content, is_private = false, allow_comments = true, priority = row.priority)
+                PostRequest(row.courseId, row.title, row.content, is_private = false, allow_comments = true, priority = row.priority, client_id = row.clientId)
             ).map { it.post_id.toLong() }
         } else {
             announceRepository.addPostPrivate(
-                PostPrivateRequest(row.courseId, row.title, row.content, row.receiverId.orEmpty(), true, row.priority)
+                PostPrivateRequest(row.courseId, row.title, row.content, row.receiverId.orEmpty(), true, row.priority, row.clientId)
             ).map { null }
         }
 

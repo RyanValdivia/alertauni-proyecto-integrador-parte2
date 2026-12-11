@@ -10,6 +10,7 @@ import com.erns.alertauni.data.model.PostEntity
 import com.erns.alertauni.data.model.CatalogCourseEntity
 import com.erns.alertauni.data.model.PostAddResponse
 import com.erns.alertauni.data.model.PostRequest
+import com.erns.alertauni.data.model.PostUpdateRequest
 import com.erns.alertauni.data.remote.PostDataSource
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import kotlinx.coroutines.Dispatchers
@@ -98,11 +99,23 @@ class PostRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getPost(postId: Int): Result<PostEntity> = try {
+        postDataSource.callPostByIdEndpoint(postId)?.let { Result.success(it) }
+            ?: Result.failure(Exception("Anuncio no encontrado"))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun updatePost(postId: Int, archived: Boolean?, allowComments: Boolean?): Result<PostEntity> = try {
+        val updated = postDataSource.callPostUpdateEndpoint(PostUpdateRequest(postId, archived, allowComments)).data
+        clearSessionCache()
+        Result.success(updated)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override fun observeNewAnnouncements(): Flow<PostEntity> =
         postDataSource.observeNewPostsRealtime()
-            .filter { event ->
-                PostAuthorization.canViewPost(event.post, currentSession(), event.authorId)
-            }
             .map { it.post }
             .catch { /* Si Realtime no está disponible, se mantiene el estado actual sin crash */ }
             .flowOn(Dispatchers.IO)

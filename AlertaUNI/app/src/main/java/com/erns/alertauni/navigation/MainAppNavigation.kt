@@ -1,5 +1,8 @@
 package com.erns.alertauni.navigation
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -226,7 +229,11 @@ fun MainMenuScreen(
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
+            val isLandscape =
+                LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val inConversation = currentDestination?.startsWith(RouteScreen.Comment.route) == true
+            // En horizontal, dentro del chat de comentarios, se libera el espacio de la barra inferior.
+            if (!(isLandscape && inConversation)) NavigationBar(containerColor = Color.White) {
                 val currentDestination =
                     navController.currentBackStackEntryAsState().value?.destination
                 items.forEach { screen ->
@@ -256,7 +263,7 @@ fun MainMenuScreen(
         NavHost(
             navController = navController,
             startDestination = RouteMainMenu.Posts.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         ) {
             composable(RouteMainMenu.Posts.route) {
                 PostScreen(

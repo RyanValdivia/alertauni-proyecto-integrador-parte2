@@ -1,48 +1,41 @@
-// Contrato: body PostPrivateRequest
-// { course_catalog_id, title, content, receiver_private, allow_comments }
-// receiver_private = profile.id (uuid) del estudiante destinatario.
-// 200 -> { data: PostPrivateResponse { published } }
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { BackendError, getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Anuncio privado para UN estudiante matriculado en el curso. Solo el docente del curso. Idempotente por client_id.
+import { authProfile, fmtDate, HttpError, json, num, priorityToDb, readBody, serveFn, text } from '../_shared/ctx.ts'
 
-type Body = {
-  course_catalog_id: string;
-  title: string;
-  content: string;
-  receiver_private: string;
-  allow_comments: boolean;
-};
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  if (c.role !== 'PROFESSOR') throw new HttpError(403, 'FORBIDDEN', 'Solo un docente puede enviar anuncios privados')
 
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const body = await readBody<Body>(req);
-  const db = serviceClient();
+  const b = await readBody<Record<string, unknown>>(req)
+  const courseId = num(b.course_catalog_id, 'course_catalog_id')
+  const receiverId = num(b.receiver_private, 'receiver_private')
+  const title = text(b.title, 'title', 200)
+  const content = text(b.content, 'content', 2000)
+  const clientId = typeof b.client_id === 'string' && b.client_id ? b.client_id : null
 
-  const { data: course, error: courseErr } = await db
-    .from("course_catalog")
-    .select("teacher_id")
-    .eq("course_catalog_id", body.course_catalog_id)
-    .maybeSingle();
-  if (courseErr) throw courseErr;
-  if (!course) throw new BackendError("COURSE_NOT_FOUND", "Curso no encontrado.", 404);
-  if (course.teacher_id !== caller.id) {
-    throw new BackendError("FORBIDDEN", "Solo el docente del curso puede escribir en privado.", 401);
+  const { data: course } = await c.db.from('course_catalog').select('id, teacher_id').eq('id', courseId).maybeSingle()
+  if (!course) throw new HttpError(404, 'COURSE_NOT_FOUND', 'El curso no existe')
+  if (course.teacher_id !== c.profile.id) throw new HttpError(403, 'FORBIDDEN', 'No dictas este curso')
+
+  const { data: enr } = await c.db.from('student_enrollment').select('id').eq('course_id', courseId).eq('student_id', receiverId).maybeSingle()
+  if (!enr) throw new HttpError(400, 'NOT_ENROLLED', 'El estudiante no está matriculado en este curso')
+
+  if (clientId) {
+    const dup = await c.db.from('post').select('published_date').eq('client_id', clientId).maybeSingle()
+    if (dup.data) return json({ data: { published: fmtDate(dup.data.published_date) } })
   }
 
-  const { data, error } = await db
-    .from("post")
-    .insert({
-      course_catalog_id: body.course_catalog_id,
-      author_id: caller.id,
-      title: body.title,
-      content: body.content,
-      is_private: true,
-      receiver_private: body.receiver_private,
-      allow_comments: body.allow_comments ?? true,
-    })
-    .select("created_at")
-    .single();
-  if (error) throw error;
+  const { data, error } = await c.db.from('post').insert({
+    course_id: courseId, author_id: c.profile.id, recipient_id: receiverId, title, content,
+    priority: priorityToDb(b.priority as string), is_private: true,
+    allow_comments: b.allow_comments !== false, client_id: clientId,
+  }).select('published_date').single()
 
-  return okResponse({ published: data.created_at }, 201);
-}));
+  if (error) {
+    if (error.code === '23505' && clientId) {
+      const again = await c.db.from('post').select('published_date').eq('client_id', clientId).single()
+      if (again.data) return json({ data: { published: fmtDate(again.data.published_date) } })
+    }
+    throw error
+  }
+  return json({ data: { published: fmtDate(data.published_date) } }, 201)
+})

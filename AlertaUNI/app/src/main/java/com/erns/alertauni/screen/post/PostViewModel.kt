@@ -41,6 +41,8 @@ class PostViewModel @Inject constructor(
         object Queued : PostState()
         object Saved : PostState()
         object UnSaved : PostState()
+        /** No se pudo archivar o cambiar los comentarios de un anuncio. */
+        object ActionFailed : PostState()
     }
 
     private val _postState = MutableStateFlow<PostState>(PostState.Idle)
@@ -70,6 +72,9 @@ class PostViewModel @Inject constructor(
 
     private val _username = MutableStateFlow("")
     val username: StateFlow<String> = _username
+    private val _isProfessor = MutableStateFlow(false)
+    /** Solo el docente ve los controles de archivar y de activar/desactivar comentarios. */
+    val isProfessor: StateFlow<Boolean> = _isProfessor
 
     // Anuncios que el docente ya envio pero el servidor aun no confirmo (distintos de los borradores).
     val pending: StateFlow<List<PendingPostEntity>> = outbox.observe()
@@ -144,6 +149,7 @@ class PostViewModel @Inject constructor(
                 dataStoreHelper.getFirstname() + " " + dataStoreHelper.getSurname()
             }
             _username.value = fullName
+            _isProfessor.value = withContext(Dispatchers.IO) { dataStoreHelper.getUserType() } == "PROFESSOR"
         }
     }
 
@@ -219,6 +225,22 @@ class PostViewModel @Inject constructor(
                 outbox.enqueuePrivate(courseCatalogId, receiverId, receiverName, titlePost, contentPost, priority)
             }
             _postState.value = PostState.Queued
+        }
+    }
+
+    fun setArchived(postId: Int, archived: Boolean) = updatePost(postId, archived, null)
+
+    fun setAllowComments(postId: Int, allow: Boolean) = updatePost(postId, null, allow)
+
+    private fun updatePost(postId: Int, archived: Boolean?, allowComments: Boolean?) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { repository.updatePost(postId, archived, allowComments) }
+            result.onSuccess { updated ->
+                _announcements.update { list -> list.map { if (it.id == updated.id) updated else it } }
+            }.onFailure {
+                Log.d(TAG, "No se pudo actualizar el anuncio $postId: ${it.message}")
+                _postState.value = PostState.ActionFailed
+            }
         }
     }
 

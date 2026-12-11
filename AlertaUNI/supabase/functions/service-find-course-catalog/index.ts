@@ -1,37 +1,13 @@
-// Contrato: body ClassCodeRequest { class_code }. 200 -> { data: StudentEnrollment }
-// Usado por busqueda manual Y por el escaner QR (P3): el QR solo trae el
-// mismo class_code que hoy se teclea a mano.
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { BackendError, getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Busca un curso por su codigo de clase (el que se teclea o viene en el QR).
+import { authProfile, HttpError, json, readBody, serveFn, text } from '../_shared/ctx.ts'
+import { COURSE_SELECT, toEnrollment } from '../_shared/courses.ts'
 
-type Body = { class_code: string };
-
-Deno.serve(withHandler(async (req) => {
-  await getCaller(req); // valida sesión, no se usa el id aquí
-  const { class_code } = await readBody<Body>(req);
-  const db = serviceClient();
-
-  const { data: c, error } = await db
-    .from("course_catalog")
-    .select(`
-      course_catalog_id, course_code, course_name, semester, course_type, group_type,
-      teacher:teacher_id ( firstname, surname, email )
-    `)
-    .eq("class_code", class_code)
-    .maybeSingle();
-  if (error) throw error;
-  if (!c) throw new BackendError("COURSE_NOT_FOUND", "Código de clase no encontrado.", 404);
-
-  return okResponse({
-    course_catalog_id: c.course_catalog_id,
-    course_id: c.course_catalog_id,
-    course_code: c.course_code,
-    course_name: c.course_name,
-    semester: c.semester,
-    course_type: c.course_type,
-    group_type: c.group_type,
-    firstname: c.teacher?.firstname ?? "",
-    surname: c.teacher?.surname ?? "",
-    email: c.teacher?.email ?? "",
-  });
-}));
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  const body = await readBody<{ class_code?: string }>(req)
+  const code = text(body.class_code, 'class_code', 40).toUpperCase()
+  const { data, error } = await c.db.from('course_catalog').select(COURSE_SELECT).eq('class_code', code).maybeSingle()
+  if (error) throw error
+  if (!data) throw new HttpError(404, 'COURSE_NOT_FOUND', 'No existe un curso con ese código')
+  return json({ data: toEnrollment(data) })
+})

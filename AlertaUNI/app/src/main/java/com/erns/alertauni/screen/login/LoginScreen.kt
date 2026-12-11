@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +102,7 @@ fun LoginScreen(
         rememberMe = rememberMe,
         onRememberMeChange = { viewModel.setRememberMe(it) },
         onSelectDemoAccount = { viewModel.startDemoAccount(it) },
+        onPasswordLogin = { e, p -> viewModel.startPasswordSession(e, p) },
         btnAutenticar = btnAutenticar
     )
 
@@ -110,6 +113,7 @@ fun LoginLayout(
     rememberMe: Boolean,
     onRememberMeChange: (Boolean) -> Unit,
     onSelectDemoAccount: (DemoAccount) -> Unit,
+    onPasswordLogin: (String, String) -> Unit,
     btnAutenticar: () -> Unit
 ) {
     BoxWithConstraints(
@@ -197,6 +201,11 @@ fun LoginLayout(
                         accounts = TestAccountsCatalog.mandatoryAccounts,
                         onSelect = onSelectDemoAccount
                     )
+                }
+
+                if (com.erns.alertauni.BuildConfig.DEBUG && com.erns.alertauni.BuildConfig.SUPABASE_URL.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    DebugPasswordLogin(onPasswordLogin)
                 }
 
                 Spacer(modifier = Modifier.height(28.dp))
@@ -416,3 +425,27 @@ private fun roleLabel(account: DemoAccount): String =
         .trim()
         .trim('·', '-', ',', '.', ' ')
         .ifBlank { "Cuenta de prueba" }
+
+
+/** Solo builds debug: acceso con correo y contraseña de Supabase Auth (no existe en release). */
+@Composable
+private fun DebugPasswordLogin(onLogin: (String, String) -> Unit) {
+    var email by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var password by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(text = "ACCESO DE PRUEBAS (SOLO DEBUG)")
+        androidx.compose.material3.OutlinedTextField(
+            value = email, onValueChange = { email = it }, label = { Text("Correo") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("debug_email")
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = password, onValueChange = { password = it }, label = { Text("Contraseña") }, singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().testTag("debug_password")
+        )
+        androidx.compose.material3.Button(
+            onClick = { onLogin(email, password) }, enabled = email.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().testTag("debug_login")
+        ) { Text("Entrar con correo") }
+    }
+}

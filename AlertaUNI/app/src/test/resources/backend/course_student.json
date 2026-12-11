@@ -1,0 +1,20 @@
+{
+ "data": [
+  {
+   "course_catalog_id": "3",
+   "student_id": "7",
+   "codigo": "",
+   "firstname": "QA",
+   "surname": "Estudiante",
+   "email": "qa.estudiante@alertauni.test"
+  },
+  {
+   "course_catalog_id": "3",
+   "student_id": "8",
+   "codigo": "",
+   "firstname": "QA",
+   "surname": "Otro",
+   "email": "qa.estudiante2@alertauni.test"
+  }
+ ]
+}

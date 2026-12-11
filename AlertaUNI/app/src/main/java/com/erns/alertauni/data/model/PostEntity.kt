@@ -18,5 +18,7 @@ data class PostEntity(
     @SerialName("is_private") val isPrivate: Boolean,
     @SerialName("published") val date: String,
     @SerialName("receiver_private") val receiverPrivate: String?="",
-    @SerialName("priority") val priority: String = "medium"
+    @SerialName("priority") val priority: String = "medium",
+    /** El docente puede archivar un anuncio: sale del muro normal y se ve en "Archivados". */
+    @SerialName("archived") val archived: Boolean = false
 )

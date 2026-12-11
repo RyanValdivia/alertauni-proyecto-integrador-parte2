@@ -266,6 +266,9 @@ class FakeAuthRepository @Inject constructor(
     override suspend fun signInSupaWithGoogle(googleIdToken: String): Result<UserInfo> =
         Result.failure(UnsupportedOperationException("Login real deshabilitado en modo demo"))
 
+    override suspend fun signInWithPassword(email: String, password: String): Result<UserInfo> =
+        Result.failure(UnsupportedOperationException("Login real deshabilitado en modo demo"))
+
     // Usa el correo activo guardado en DataStore para identificar correctamente cada cuenta de prueba
     override suspend fun checkProfile(): Result<UserProfile> {
         val email = dataStore.getEmail().ifBlank { DemoConfig.EMAIL }
@@ -325,6 +328,21 @@ class FakePostRepository @Inject constructor(
             return Result.failure(java.io.IOException("Respuesta perdida (simulado): el servidor si guardo el anuncio"))
         }
         return Result.success(PostAddResponse(id, "2026-09-28"))
+    }
+
+    override suspend fun getPost(postId: Int): Result<PostEntity> =
+        store.posts.firstOrNull { it.id == postId }?.let { Result.success(it) }
+            ?: Result.failure(Exception("Anuncio no encontrado"))
+
+    override suspend fun updatePost(postId: Int, archived: Boolean?, allowComments: Boolean?): Result<PostEntity> {
+        val i = store.posts.indexOfFirst { it.id == postId }
+        if (i < 0) return Result.failure(Exception("Anuncio no encontrado"))
+        val updated = store.posts[i].let {
+            it.copy(archived = archived ?: it.archived, allowComments = allowComments ?: it.allowComments)
+        }
+        store.posts[i] = updated
+        cachedPosts = null
+        return Result.success(updated)
     }
 
     // Igual que PostRepositoryImpl: lista vacia => Failure("No posts found")

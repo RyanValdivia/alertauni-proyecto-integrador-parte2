@@ -4,10 +4,12 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.erns.alertauni.common.CommentMerge
 import com.erns.alertauni.data.model.CommentDto
 import com.erns.alertauni.data.model.CommentEntity
 import com.erns.alertauni.data.model.CommentRequest
 import com.erns.alertauni.data.repository.CommentRepository
+import com.erns.alertauni.data.repository.PostRepository
 import com.erns.alertauni.domain.manager.DataStoreHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PostCommentViewModel @Inject constructor(
     private val repository: CommentRepository,
+    private val postRepository: PostRepository,
     //private val sessionRepository: SessionRepository,
     private val savedStateHandle: SavedStateHandle,
     private val dataStoreHelper: DataStoreHelper
@@ -43,6 +46,9 @@ class PostCommentViewModel @Inject constructor(
     val commentState: StateFlow<CommentState> = _commentState
     private val _comments = MutableStateFlow<List<CommentEntity>>(emptyList())
     val comments: StateFlow<List<CommentEntity>> = _comments
+    // El docente puede desactivar los comentarios del anuncio; la pantalla lo refleja (tambien en vivo).
+    private val _allowComments = MutableStateFlow(true)
+    val allowComments: StateFlow<Boolean> = _allowComments
     private val _username = MutableStateFlow("")
     val username: StateFlow<String> = _username
 
@@ -51,12 +57,22 @@ class PostCommentViewModel @Inject constructor(
     init {
         loadUserInfo()
         getComments(_postId.toInt())
+        refreshAllowComments()
     }
 
     private fun loadUserInfo() {
         viewModelScope.launch {
             _username.value = dataStoreHelper.getFirstname() + " " + dataStoreHelper.getSurname()
         }
+    }
+
+    private suspend fun fetchAllowComments() {
+        val post = withContext(Dispatchers.IO) { postRepository.getPost(_postId.toInt()) }.getOrNull() ?: return
+        _allowComments.value = post.allowComments
+    }
+
+    private fun refreshAllowComments() {
+        viewModelScope.launch { fetchAllowComments() }
     }
 
     private fun getComments(postId: Int) {
@@ -133,14 +149,10 @@ class PostCommentViewModel @Inject constructor(
                 val result = withContext(Dispatchers.IO) {
                     repository.getComments(CommentDto(post_id = postIdInt))
                 }
+                fetchAllowComments()
                 result.onSuccess { remoteComments ->
-                    _comments.update { currentList ->
-                        val existingIds = currentList.mapNotNull { if (it.id > 0) it.id else null }.toSet()
-                        val newComments = remoteComments.filter { remote ->
-                            remote.id > 0 && remote.id !in existingIds
-                        }
-                        if (newComments.isEmpty()) currentList else currentList + newComments
-                    }
+                    // Incorpora los nuevos y sustituye la copia local provisional del propio comentario por la del servidor.
+                    _comments.update { currentList -> CommentMerge.mergeRemote(currentList, remoteComments) }
                 }
             }
         }

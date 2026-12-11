@@ -1,18 +1,11 @@
-// Contrato: sin body. 200 -> { data: CatalogCourseEntity[] }
-// CatalogCourseEntity: course_catalog_id(id), course_code, course_name.
-// Cursos que el caller DICTA (para el desplegable de "Nuevo anuncio").
-import { withHandler } from "../_shared/handler.ts";
-import { getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Cursos sobre los que el usuario puede publicar/ver: los que dicta (docente) o en los que esta matriculado.
+import { authProfile, json, myCourseIds, serveFn } from '../_shared/ctx.ts'
 
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const db = serviceClient();
-
-  const { data, error } = await db
-    .from("course_catalog")
-    .select("course_catalog_id, course_code, course_name")
-    .eq("teacher_id", caller.id);
-  if (error) throw error;
-
-  return okResponse(data ?? []);
-}));
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  const ids = await myCourseIds(c)
+  if (ids.length === 0) return json({ data: [] })
+  const { data, error } = await c.db.from('course_catalog').select('id, code, name').in('id', ids).order('code')
+  if (error) throw error
+  return json({ data: (data ?? []).map((r) => ({ course_catalog_id: String(r.id), course_code: r.code, course_name: r.name })) })
+})

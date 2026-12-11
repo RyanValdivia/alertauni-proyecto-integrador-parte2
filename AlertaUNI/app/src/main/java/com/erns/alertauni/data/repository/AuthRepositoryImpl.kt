@@ -37,6 +37,20 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun signInWithPassword(email: String, password: String): Result<UserInfo> {
+        return try {
+            supabaseClient.auth.signInWith(io.github.jan.supabase.gotrue.providers.builtin.Email) {
+                this.email = email
+                this.password = password
+            }
+            val user = supabaseClient.auth.currentUserOrNull()
+                ?: throw Exception("Sesión creada, pero sin datos de usuario")
+            Result.success(user)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun checkProfile(): Result<UserProfile> {
         return try {
             val success = authDataSource.callCheckProfileEndpoint()

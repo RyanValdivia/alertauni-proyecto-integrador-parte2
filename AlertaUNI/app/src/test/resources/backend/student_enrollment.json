@@ -1,0 +1,16 @@
+{
+ "data": [
+  {
+   "course_catalog_id": "3",
+   "course_id": "3",
+   "course_code": "QA-TEST",
+   "course_name": "Curso de prueba QA",
+   "semester": "2026-B",
+   "course_type": "Teoría",
+   "group_type": "A",
+   "firstname": "QA",
+   "surname": "Docente",
+   "email": "qa.docente@alertauni.test"
+  }
+ ]
+}

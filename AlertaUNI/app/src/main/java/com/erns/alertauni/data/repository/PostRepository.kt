@@ -11,6 +11,12 @@ interface PostRepository {
     suspend fun getPosts(): Result<List<PostEntity>>
     suspend fun getCourseCatalog(): Result<List<CatalogCourseEntity>>
 
+    /** Un solo anuncio (con su estado actual: comentarios activados, archivado...). */
+    suspend fun getPost(postId: Int): Result<PostEntity>
+
+    /** Solo docente: archiva/desarchiva y/o activa/desactiva comentarios. null = sin cambio. Devuelve el anuncio actualizado. */
+    suspend fun updatePost(postId: Int, archived: Boolean? = null, allowComments: Boolean? = null): Result<PostEntity>
+
     /**
      * Flujo incremental de nuevos anuncios publicados en tiempo real.
      * Emite únicamente cada nuevo anuncio sin volver a descargar toda la lista.

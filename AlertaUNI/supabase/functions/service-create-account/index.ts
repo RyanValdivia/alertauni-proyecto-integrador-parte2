@@ -1,22 +1,21 @@
-// Contrato: body GoogleAccountRequest. El cliente solo mira el status (200/201 = Boolean true).
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Alta de cuenta (mismo comportamiento que service-update-profile: crea el perfil solo si no existe).
+import { authUser, findProfile, json, readBody, serveFn, text, toUserType } from '../_shared/ctx.ts'
 
-type Body = { email: string; firstname: string; surname: string; user_type: string };
+serveFn(async (req) => {
+  const { db, user } = await authUser(req)
+  const body = await readBody<{ firstname?: string; surname?: string; user_type?: string }>(req)
 
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const body = await readBody<Body>(req);
-
-  const db = serviceClient();
-  const { error } = await db.from("profile").upsert({
-    id: caller.id,
-    email: body.email || caller.email,
-    firstname: body.firstname,
-    surname: body.surname,
-    user_type: body.user_type,
-  });
-
-  if (error) throw error;
-  return okResponse({ ok: true }, 201);
-}));
+  let profile = await findProfile(db, user)
+  if (!profile) {
+    const { data, error } = await db.from('user_profile').insert({
+      user_uid: user.id,
+      email: (user.email ?? '').toLowerCase(),
+      firstname: text(body.firstname ?? user.user_metadata?.given_name ?? user.user_metadata?.name, 'firstname', 100),
+      surname: String(body.surname ?? user.user_metadata?.family_name ?? '').trim().slice(0, 100),
+      role: body.user_type === 'PROFESSOR' ? 'teacher' : 'student',
+    }).select('*').single()
+    if (error) throw error
+    profile = data
+  }
+  return json({ data: { email: profile!.email, user_type: toUserType(profile!.role) } }, 201)
+})

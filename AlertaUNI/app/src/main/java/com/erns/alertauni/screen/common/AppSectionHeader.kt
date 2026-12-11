@@ -1,5 +1,7 @@
 package com.erns.alertauni.screen.common
 
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,10 +64,12 @@ fun AppSectionHeader(
     onCloseSearch: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    // En horizontal el alto disponible es poco: se compacta la cabecera.
+    val compact = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(SectionHeaderHeight)
+            .height(if (compact) 72.dp else SectionHeaderHeight)
             .background(MyPrimaryColor)
             .padding(
                 start = if (navigationIcon != null) 4.dp else HeaderStartPadding,
@@ -113,8 +117,8 @@ fun AppSectionHeader(
                     text = title,
                     color = MyPrimaryForegroundColor,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
-                    lineHeight = 31.sp,
+                    fontSize = if (compact) 20.sp else 26.sp,
+                    lineHeight = if (compact) 24.sp else 31.sp,
                     letterSpacing = (-0.4).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

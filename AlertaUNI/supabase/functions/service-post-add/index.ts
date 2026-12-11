@@ -1,47 +1,38 @@
-// Contrato: body PostRequest { course_catalog_id, title, content, is_private, allow_comments }
-// 200 -> { data: PostAddResponse { post_id, created_at } }
-// Solo el docente dueño del curso puede publicar (regla de servidor; la UI
-// hoy no lo valida -- ver hallazgo #2 del analisis de P2).
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { BackendError, getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Publica un anuncio para todo el curso. Solo el docente de ese curso. Idempotente por client_id: un reintento
+// del mismo envio devuelve el anuncio ya creado en vez de duplicarlo (Parte 3, 3.3).
+import { authProfile, HttpError, json, num, priorityToDb, readBody, serveFn, text } from '../_shared/ctx.ts'
 
-type Body = {
-  course_catalog_id: string;
-  title: string;
-  content: string;
-  is_private: boolean;
-  allow_comments: boolean;
-};
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  if (c.role !== 'PROFESSOR') throw new HttpError(403, 'FORBIDDEN', 'Solo un docente puede publicar anuncios')
 
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const body = await readBody<Body>(req);
-  const db = serviceClient();
+  const b = await readBody<Record<string, unknown>>(req)
+  const courseId = num(b.course_catalog_id, 'course_catalog_id')
+  const title = text(b.title, 'title', 200)
+  const content = text(b.content, 'content', 2000)
+  const clientId = typeof b.client_id === 'string' && b.client_id ? b.client_id : null
 
-  const { data: course, error: courseErr } = await db
-    .from("course_catalog")
-    .select("teacher_id")
-    .eq("course_catalog_id", body.course_catalog_id)
-    .maybeSingle();
-  if (courseErr) throw courseErr;
-  if (!course) throw new BackendError("COURSE_NOT_FOUND", "Curso no encontrado.", 404);
-  if (course.teacher_id !== caller.id) {
-    throw new BackendError("FORBIDDEN", "Solo el docente del curso puede publicar.", 401);
+  const { data: course } = await c.db.from('course_catalog').select('id, teacher_id').eq('id', courseId).maybeSingle()
+  if (!course) throw new HttpError(404, 'COURSE_NOT_FOUND', 'El curso no existe')
+  if (course.teacher_id !== c.profile.id) throw new HttpError(403, 'FORBIDDEN', 'No dictas este curso')
+
+  if (clientId) {
+    const dup = await c.db.from('post').select('id, published_date').eq('client_id', clientId).maybeSingle()
+    if (dup.data) return json({ data: { post_id: dup.data.id, created_at: dup.data.published_date } })
   }
 
-  const { data, error } = await db
-    .from("post")
-    .insert({
-      course_catalog_id: body.course_catalog_id,
-      author_id: caller.id,
-      title: body.title,
-      content: body.content,
-      is_private: body.is_private ?? false,
-      allow_comments: body.allow_comments ?? true,
-    })
-    .select("post_id, created_at")
-    .single();
-  if (error) throw error;
+  const { data, error } = await c.db.from('post').insert({
+    course_id: courseId, author_id: c.profile.id, title, content,
+    priority: priorityToDb(b.priority as string), is_private: false, recipient_id: null,
+    allow_comments: b.allow_comments !== false, client_id: clientId,
+  }).select('id, published_date').single()
 
-  return okResponse({ post_id: data.post_id, created_at: data.created_at }, 201);
-}));
+  if (error) {
+    if (error.code === '23505' && clientId) { // carrera entre dos reintentos: gana el primero
+      const again = await c.db.from('post').select('id, published_date').eq('client_id', clientId).single()
+      if (again.data) return json({ data: { post_id: again.data.id, created_at: again.data.published_date } })
+    }
+    throw error
+  }
+  return json({ data: { post_id: data.id, created_at: data.published_date } }, 201)
+})

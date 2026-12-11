@@ -1,44 +1,28 @@
-// Contrato: body CourseCatalogRequest { course_catalog_id }.
-// 200 -> { data: StudentEntity[] }
-// StudentEntity: course_catalog_id, student_id, codigo, firstname, surname, email.
-// Solo el docente dueño del curso puede listar su roster.
-import { withHandler, readBody } from "../_shared/handler.ts";
-import { BackendError, getCaller, okResponse, serviceClient } from "../_shared/client.ts";
+// Estudiantes matriculados en un curso. Solo el docente de ese curso.
+import { authProfile, HttpError, json, num, readBody, serveFn } from '../_shared/ctx.ts'
 
-type Body = { course_catalog_id: string | null };
+serveFn(async (req) => {
+  const c = await authProfile(req)
+  if (c.role !== 'PROFESSOR') throw new HttpError(403, 'FORBIDDEN', 'Solo el docente puede ver la lista de estudiantes')
+  const body = await readBody<{ course_catalog_id?: string | number }>(req)
+  const courseId = num(body.course_catalog_id, 'course_catalog_id')
 
-Deno.serve(withHandler(async (req) => {
-  const caller = await getCaller(req);
-  const { course_catalog_id } = await readBody<Body>(req);
-  if (!course_catalog_id) {
-    throw new BackendError("INVALID_REQUEST", "course_catalog_id requerido.", 400);
-  }
-  const db = serviceClient();
+  const { data: course } = await c.db.from('course_catalog').select('id, teacher_id').eq('id', courseId).maybeSingle()
+  if (!course || course.teacher_id !== c.profile.id) throw new HttpError(403, 'FORBIDDEN', 'No dictas este curso')
 
-  const { data: course } = await db
-    .from("course_catalog")
-    .select("teacher_id")
-    .eq("course_catalog_id", course_catalog_id)
-    .maybeSingle();
-  if (!course) throw new BackendError("COURSE_NOT_FOUND", "Curso no encontrado.", 404);
-  if (course.teacher_id !== caller.id) {
-    throw new BackendError("FORBIDDEN", "Solo el docente del curso puede ver la lista.", 401);
-  }
+  const { data, error } = await c.db.from('student_enrollment')
+    .select('student:user_profile!student_enrollment_student_id_fkey(id, firstname, surname, email, codigo)')
+    .eq('course_id', courseId)
+  if (error) throw error
 
-  const { data, error } = await db
-    .from("enrollment")
-    .select("course_catalog_id, student:student_id ( id, codigo, firstname, surname, email )")
-    .eq("course_catalog_id", course_catalog_id);
-  if (error) throw error;
-
-  const result = (data ?? []).map((e: any) => ({
-    course_catalog_id: e.course_catalog_id,
-    student_id: e.student?.id ?? "",
-    codigo: e.student?.codigo ?? "",
-    firstname: e.student?.firstname ?? "",
-    surname: e.student?.surname ?? "",
-    email: e.student?.email ?? "",
-  }));
-
-  return okResponse(result);
-}));
+  // deno-lint-ignore no-explicit-any
+  const rows = (data ?? []).map((r: any) => r.student).filter(Boolean)
+    .sort((a: { surname: string }, b: { surname: string }) => a.surname.localeCompare(b.surname))
+  return json({
+    // deno-lint-ignore no-explicit-any
+    data: rows.map((s: any) => ({
+      course_catalog_id: String(courseId), student_id: String(s.id), codigo: s.codigo ?? '',
+      firstname: s.firstname, surname: s.surname, email: s.email,
+    })),
+  })
+})
